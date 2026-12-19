@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
   Award, BookOpen, Briefcase, Calendar, CalendarClock, ClipboardList, GraduationCap,
@@ -35,7 +35,9 @@ type HeaderProps = { home?: boolean; avatar?: string | null; today: Date };
 export default function DesktopHeader({ home, avatar, today }: HeaderProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
+  const navRef = useRef<HTMLElement>(null);
   const [query, setQuery] = useState("");
+  const [pill, setPill] = useState({ x: 0, y: 0, w: 0, h: 0, visible: false });
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const results = query.trim() ? search.search(query.trim()).map(hit => hit.item) : pages;
@@ -58,6 +60,31 @@ export default function DesktopHeader({ home, avatar, today }: HeaderProps) {
 
   useEffect(() => { dialog.current?.close(); }, [pathname]);
 
+  useLayoutEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+
+    const updatePill = () => {
+      const active = nav.querySelector<HTMLElement>('[aria-current="page"]');
+      if (!active) {
+        setPill((prev) => (prev.visible ? { ...prev, visible: false } : prev));
+        return;
+      }
+      setPill({
+        x: active.offsetLeft,
+        y: active.offsetTop,
+        w: active.offsetWidth,
+        h: active.offsetHeight,
+        visible: true,
+      });
+    };
+
+    updatePill();
+    const ro = new ResizeObserver(updatePill);
+    ro.observe(nav);
+    return () => ro.disconnect();
+  }, [pathname]);
+
   return (
     <header className="desk-header">
       <div>
@@ -65,7 +92,17 @@ export default function DesktopHeader({ home, avatar, today }: HeaderProps) {
           <Link className="desk-brand" to="/dashboard" aria-label="Go to dashboard"><span>Desk</span>ly</Link>}
         <p>{today.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</p>
       </div>
-      <nav className="desk-nav" aria-label="Dashboard navigation">
+      <nav ref={navRef} className="desk-nav" aria-label="Dashboard navigation">
+        <span
+          className="desk-nav-indicator"
+          aria-hidden="true"
+          style={{
+            width: pill.w,
+            height: pill.h,
+            transform: `translate3d(${pill.x}px, ${pill.y}px, 0)`,
+            opacity: pill.visible ? 1 : 0,
+          }}
+        />
         {primary.map(({ href, label, icon: Icon }) => (
           <NavLink key={href} to={href} end={href === "/dashboard"} title={label} aria-label={label}>
             <Icon size="1.5em" />

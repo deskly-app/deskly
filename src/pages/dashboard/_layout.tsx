@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Outlet, useLocation, useMatch, useNavigate } from "react-router-dom";
 import DesktopHeader from "@/components/DesktopHeader";
 import { DesktopSkeleton } from "@/components/DesktopSkeleton";
@@ -11,6 +11,7 @@ export default function DashboardLayout() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const today = useToday();
+  const mainRef = useRef<HTMLElement>(null);
   const [avatar, setAvatar] = useState<string | null>(() => {
     try {
       const cache = JSON.parse(localStorage.getItem("deskly::cache::dashboard") || "null");
@@ -22,12 +23,16 @@ export default function DashboardLayout() {
     if (!loading && !isLoggedIn) navigate("/", { replace: true });
   }, [isLoggedIn, loading, navigate]);
 
+  useEffect(() => {
+    mainRef.current?.scrollTo(0, 0);
+  }, [pathname]);
+
   if (loading || !isLoggedIn) {
     return <main className="desk-home"><DesktopSkeleton className="desk-sheet" label="Opening dashboard" /></main>;
   }
 
   return (
-    <main className="h-full overflow-auto" key={pathname}>
+    <main ref={mainRef} className="h-full overflow-auto">
       <div className="desk-home">
         <DesktopHeader home={!!home} today={today} avatar={avatar} />
         {home ? <Outlet context={{ setAvatar, today }} /> :

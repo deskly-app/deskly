@@ -113,19 +113,11 @@ function GpaTrendGraph({
   const pathD = getCubicBezierPath(coords.map((c) => ({ x: c.x, y: c.y })));
   const active = coords[activeIdx] ?? coords[coords.length - 1];
   const gridVals = [6, 7, 8, 9, 10].filter((v) => v >= minG);
-  const latest = points[points.length - 1].gpa;
-  const peak = Math.max(...gpas);
-  const avg = gpas.reduce((a, b) => a + b, 0) / gpas.length;
 
   return (
     <div className="desk-graph">
       <div className="desk-row">
         <h2>GPA history</h2>
-        <div className="desk-legend">
-          <span>Latest {latest.toFixed(2)}</span>
-          <span>Peak {peak.toFixed(2)}</span>
-          <span>Avg {avg.toFixed(2)}</span>
-        </div>
       </div>
       <p>{active.pt.name} · <b>{active.pt.gpa.toFixed(2)} GPA</b>
         {active.diff !== null && <strong> {active.diff >= 0 ? "+" : ""}{active.diff.toFixed(2)}</strong>}
