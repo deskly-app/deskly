@@ -20,14 +20,16 @@ pub struct Faculty {
 pub struct AttendanceRecord {
     pub sl_no: i32,
     pub class_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub course_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub course_type_code: Option<String>,
     pub course_code: String,
     pub course_title: String,
     pub course_type: String,
     pub slot: String,
     pub faculty: Faculty,
     pub attendance_type: String,
-    pub registration_date: String,
-    pub attendance_date: String,
     pub attended_classes: i32,
     pub total_classes: i32,
     pub attendance_percentage: f64,

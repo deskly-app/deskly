@@ -1,27 +1,19 @@
+import { DesktopSkeleton } from "@/components/DesktopSkeleton";
 import { FormEvent, useEffect, useState } from "react";
 import { useNavigate, Link } from "@/router";
 import { useAuth } from "@/hooks/useAuth";
-import {
-  User,
-  Lock,
-  Headphones,
-  Eye,
-  EyeOff,
-  Scale,
-  AlertCircle,
-  ArrowRight,
-  Loader2,
-} from "lucide-react";
+import { User, ArrowRight, HelpCircle, Eye, EyeOff, LockKeyhole, Loader2 } from "lucide-react";
+import { getVersion } from "@tauri-apps/api/app";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import loginImg from "@/assets/login_image.webp";
 
-export default function MobileHome() {
+export default function Home() {
   const navigate = useNavigate();
-  const { authState, loading, login, initialized } = useAuth();
+  const { authState, loading, error, login, initialized } = useAuth();
   const [regNo, setRegNo] = useState("");
   const [password, setPassword] = useState("");
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
+  const [version, setVersion] = useState("");
   const [isOffline, setIsOffline] = useState(!navigator.onLine);
 
   useEffect(() => {
@@ -43,8 +35,21 @@ export default function MobileHome() {
     }
   }, [authState, navigate]);
 
+  useEffect(() => {
+    async function loadVersion() {
+      try {
+        const ver = await getVersion();
+        setVersion(ver);
+      } catch (err) {
+        console.warn("Failed to get app version:", err);
+      }
+    }
+    loadVersion();
+  }, []);
+
   const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (loading) return;
     setSubmitError(null);
 
     if (!navigator.onLine) {
@@ -54,10 +59,11 @@ export default function MobileHome() {
 
     try {
       await login(regNo, password);
+      navigate("/dashboard");
     } catch (err) {
       const errMsg = err instanceof Error ? err.message : String(err);
       const lowerErr = errMsg.toLowerCase();
-      const isNetworkError = 
+      const isNetworkError =
         lowerErr.includes("request failed") ||
         lowerErr.includes("failed to fetch") ||
         lowerErr.includes("timeout") ||
@@ -74,153 +80,78 @@ export default function MobileHome() {
     }
   };
 
-  if (!initialized || authState?.loggedIn) {
-    return (
-      <main className="h-full w-full bg-background" />
-    );
-  }
+  const message = isOffline
+    ? "You’re offline. Connect to the internet to sign in."
+    : submitError || error;
 
   return (
-    <main className="h-full w-full flex flex-col text-foreground antialiased overflow-y-auto no-scrollbar relative bg-background">
+    <main className="desk-login">
+      <div className="login-layout">
+        <div className="login-brand"><img src="/logo.webp" alt="" />Deskly</div>
 
-      {/* ── Main content ── */}
-      <div className="relative z-10 flex-1 flex flex-col justify-start px-7 pt-12 pb-6 gap-12">
+        <section className="login-access">
+          {!initialized || authState?.loggedIn ? (
+            <DesktopSkeleton label="Opening Deskly" rows={5} />
+          ) : (
+            <>
+              <h1>Welcome back<span>.</span></h1>
+              <p>Sign in with your VTOP credentials.</p>
+              <form onSubmit={onSubmit} aria-busy={loading}>
+                <label htmlFor="reg-no">Registration number</label>
+                <div className="login-field">
+                  <User aria-hidden="true" />
+                  <input
+                    id="reg-no" name="username" autoComplete="username"
+                    autoCapitalize="characters" spellCheck={false}
+                    value={regNo} onChange={event => setRegNo(event.target.value)}
+                    disabled={loading || isOffline} required
+                    placeholder="Enter your registration number"
+                  />
+                </div>
+                <label htmlFor="password">Password</label>
+                <div className="login-field">
+                  <LockKeyhole aria-hidden="true" />
+                  <input
+                    id="password" name="password" autoComplete="current-password"
+                    type={showPassword ? "text" : "password"}
+                    value={password} onChange={event => setPassword(event.target.value)}
+                    disabled={loading || isOffline} required
+                    placeholder="Enter your password"
+                  />
+                  <button
+                    type="button" aria-label={showPassword ? "Hide password" : "Show password"}
+                    onClick={() => setShowPassword(value => !value)}
+                    disabled={loading || isOffline}
+                  >
+                    {showPassword ? <EyeOff /> : <Eye />}
+                  </button>
+                </div>
+                {message && <p className="login-error" role="alert">{message}</p>}
+                <button type="submit" disabled={loading || isOffline}>
+                  {loading ? <>Signing in… <Loader2 className="animate-spin" /></> : <>Sign in <ArrowRight /></>}
+                </button>
+              </form>
+            </>
+          )}
+        </section>
 
-        {/* Top visual group */}
-        <div className="flex flex-col gap-6">
-          {/* Illustration */}
-          <div className="w-full flex items-center justify-center select-none pt-4">
-            <img
-              src={loginImg}
-              className="w-full max-w-[320px] aspect-[4/3] object-contain"
-              style={{
-                maskImage: "linear-gradient(to bottom, #fff 35%, rgba(255,255,255,0.9) 55%, rgba(255,255,255,0.5) 75%, rgba(255,255,255,0.15) 90%, transparent 100%)",
-                WebkitMaskImage: "linear-gradient(to bottom, #fff 35%, rgba(255,255,255,0.9) 55%, rgba(255,255,255,0.5) 75%, rgba(255,255,255,0.15) 90%, transparent 100%)"
-              }}
-              alt="Login Illustration"
-            />
+        <aside className="login-art">
+          <img src="/study-desk.webp" alt="" />
+          <div>
+            <h2>Your semester, in one place.</h2>
+            <p>Track attendance, check grades and see what’s next on your timetable.</p>
           </div>
+        </aside>
 
-          {/* Welcome Text */}
-          <div className="flex flex-col items-center gap-2 text-center">
-            <h1 className="text-[28px] font-bold tracking-tight text-foreground leading-tight">
-              Welcome Back
-            </h1>
-            <p className="text-sm text-muted-foreground leading-relaxed max-w-[280px] mx-auto">
-              Sign in to sync your student dashboard with your VTOP account.
-            </p>
-          </div>
-        </div>
-
-        {/* Form */}
-        <form className="flex flex-col gap-8 animate-fade-in" onSubmit={onSubmit}>
-
-          {/* Fields */}
-          <div className="flex flex-col gap-10">
-
-            {/* Registration Number */}
-            <div className="relative flex items-center border-b border-border/50 focus-within:border-foreground transition-colors duration-200 pb-2.5">
-              <User className="w-[18px] h-[18px] text-muted-foreground/50 shrink-0 mr-3" />
-              <input
-                type="text"
-                id="reg-no"
-                value={regNo}
-                onChange={(e) => setRegNo(e.target.value)}
-                disabled={loading || isOffline}
-                className="flex-1 bg-transparent border-none outline-none text-sm text-foreground placeholder:text-muted-foreground/35 font-normal disabled:opacity-50"
-                placeholder="Username"
-                required
-                autoComplete="username"
-                autoCapitalize="characters"
-              />
-            </div>
-
-            {/* Password */}
-            <div className="relative flex items-center border-b border-border/50 focus-within:border-foreground transition-colors duration-200 pb-2.5">
-              <Lock className="w-[18px] h-[18px] text-muted-foreground/50 shrink-0 mr-3" />
-              <input
-                type={showPassword ? "text" : "password"}
-                id="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                disabled={loading || isOffline}
-                className="flex-1 bg-transparent border-none outline-none text-sm text-foreground placeholder:text-muted-foreground/35 font-normal disabled:opacity-50"
-                placeholder="Password"
-                required
-                autoComplete="current-password"
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                disabled={loading || isOffline}
-                className="ml-2 text-muted-foreground/40 hover:text-muted-foreground transition-colors focus:outline-none shrink-0 cursor-pointer"
-              >
-                {showPassword ? (
-                  <EyeOff className="w-[18px] h-[18px]" />
-                ) : (
-                  <Eye className="w-[18px] h-[18px]" />
-                )}
-              </button>
-            </div>
-          </div>
-
-          {/* Error / Offline Status */}
-          {isOffline ? (
-            <div className="flex items-start gap-2 text-destructive text-sm font-medium leading-relaxed -mt-2 bg-destructive/5 border border-destructive/10 p-3 rounded-md">
-              <AlertCircle className="w-4.5 h-4.5 shrink-0 mt-0.5 text-destructive" />
-              <span>You are currently offline. Please check your internet connection.</span>
-            </div>
-          ) : submitError ? (
-            <div className="flex items-start gap-2 text-destructive text-sm font-medium leading-relaxed -mt-2 bg-destructive/5 border border-destructive/10 p-3 rounded-md">
-              <AlertCircle className="w-4.5 h-4.5 shrink-0 mt-0.5 text-destructive" />
-              <span>{submitError}</span>
-            </div>
-          ) : null}
-
-          {/* Sign In Button */}
-          <button
-            type="submit"
-            disabled={loading || isOffline}
-            className="w-full h-[54px] flex items-center justify-center gap-2 bg-primary text-primary-foreground text-sm font-semibold rounded-md transition-opacity duration-200 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer active:opacity-85"
-          >
-            {loading ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin" />
-                <span>Signing In…</span>
-              </>
-            ) : (
-              <>
-                <span>Sign In</span>
-                <ArrowRight className="w-4 h-4" />
-              </>
-            )}
+        <footer>
+          <button onClick={() => openUrl("https://github.com/Vishal-770/deskly-tauri/issues")
+            .catch(err => console.error("Failed to open support link", err))}>
+            <HelpCircle /> Support
           </button>
-        </form>
+          <Link to="/legal">Legal &amp; privacy</Link>
+          {version && <span>v{version}</span>}
+        </footer>
       </div>
-
-      {/* Footer */}
-      <footer className="relative z-10 shrink-0 flex items-center justify-between px-8 pt-3 pb-10">
-        <button
-          onClick={async () => {
-            try {
-              await openUrl("https://github.com/Vishal-770/deskly-tauri/issues");
-            } catch (err) {
-              console.error("Failed to open support link:", err);
-            }
-          }}
-          className="flex items-center gap-1.5 text-xs text-muted-foreground/60 hover:text-foreground transition-colors cursor-pointer bg-transparent border-none focus:outline-none p-0"
-        >
-          <Headphones className="w-3.5 h-3.5" />
-          <span>Support</span>
-        </button>
-        <Link
-          to="/legal"
-          className="flex items-center gap-1.5 text-xs text-muted-foreground/60 hover:text-foreground transition-colors"
-        >
-          <Scale className="w-3.5 h-3.5" />
-          <span>Legal</span>
-        </Link>
-      </footer>
     </main>
   );
 }

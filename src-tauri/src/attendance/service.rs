@@ -56,7 +56,26 @@ impl AttendanceService {
         store: &State<'_, AuthStore>,
         class_id: String,
         slot_name: String,
+        course_id: Option<String>,
+        course_type: Option<String>,
+        semester_id: Option<String>,
     ) -> Result<AttendanceDetailResponse, BackendError> {
+        let resolved_semester_id = resolve_semester_id(semester_id, app, store).await?;
+        let final_course_id = course_id
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or(class_id);
+        let final_course_type = course_type
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| {
+                if slot_name.trim().starts_with('L') {
+                    "LO".to_string()
+                } else {
+                    "TH".to_string()
+                }
+            });
+
         let data = VtopQueryTemplate::execute_query(
             app,
             store,
@@ -65,8 +84,10 @@ impl AttendanceService {
                 VtopRequestFactory::create_form_request(
                     "/vtop/processViewAttendanceDetail",
                     vec![
-                        ("classId", class_id.clone()),
-                        ("slotName", slot_name.clone()),
+                        ("semesterSubId", resolved_semester_id.clone()),
+                        ("registerNumber", tokens.authorized_id.clone()),
+                        ("courseId", final_course_id.clone()),
+                        ("courseType", final_course_type.clone()),
                         ("x", x_param),
                     ],
                     tokens,

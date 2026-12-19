@@ -8,6 +8,8 @@ export type Semester = {
 export type AttendanceRecord = {
   slNo: number;
   classId: string;
+  courseId?: string;
+  courseTypeCode?: string;
   courseCode: string;
   courseTitle: string;
   courseType: string;
@@ -18,8 +20,6 @@ export type AttendanceRecord = {
     school: string;
   };
   attendanceType: string;
-  registrationDate: string;
-  attendanceDate: string;
   attendedClasses: number;
   totalClasses: number;
   attendancePercentage: number;
@@ -78,11 +78,19 @@ export async function getCurrentAttendance(): Promise<AttendanceResponse> {
 export async function getAttendanceDetail(
   classId: string,
   slotName: string,
+  options?: {
+    courseId?: string;
+    courseType?: string;
+    semesterId?: string;
+  },
 ): Promise<AttendanceDetailResponse> {
   try {
     return await invoke<AttendanceDetailResponse>("attendance_get_detail", {
       classId,
       slotName,
+      courseId: options?.courseId,
+      courseType: options?.courseType,
+      semesterId: options?.semesterId,
     });
   } catch (err: unknown) {
     return {

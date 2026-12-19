@@ -1,14 +1,17 @@
 import { useMemo, useState, useRef, useEffect } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { invoke } from "@tauri-apps/api/core";
-import { Link } from "react-router-dom";
+import { Link, useOutletContext } from "react-router-dom";
 import { useOfflineData } from "@/hooks/use-offline-data";
-import { ErrorDisplay } from "@/components/error-display";
-import { getStudentProfile, getStudentGradeView, ProfileData } from "@/lib/features";
+import { DesktopSkeleton } from "@/components/DesktopSkeleton";
+import { DashboardCalendar } from "@/components/DashboardCalendar";
+
+import { DashboardFeedback } from "@/components/DashboardFeedback";
+import { getFeedbackStatus, type FeedbackStatus, getStudentProfile, getStudentProfileImage, getStudentGradeView, ProfileData } from "@/lib/features";
 import { getCurrentAttendance, AttendanceRecord } from "@/lib/attendance";
 import { getStudentOdDetails, StudentOdDetails } from "@/lib/od";
 import {
-  MessageSquare,
+  GraduationCap, UserCheck, Layers, Trophy, CalendarCheck, LibraryBig, Medal,
   Calendar,
   BookOpen,
   FileText,
@@ -27,12 +30,6 @@ type CgpaData = {
   nonGradedCore: number;
 };
 
-type FeedbackStatus = {
-  type: string;
-  midSemester: string;
-  teeSemester: string;
-};
-
 type GpaTrendPoint = {
   id: string;
   name: string;
@@ -47,33 +44,6 @@ async function getCgpaPage() {
   } catch (e: unknown) {
     return { success: false, error: String(e) };
   }
-}
-
-async function getFeedbackStatus() {
-  try {
-    return await invoke<{ success: boolean; data?: FeedbackStatus[]; error?: string }>("feedback_get_status");
-  } catch (e: unknown) {
-    return { success: false, error: String(e) };
-  }
-}
-
-// ─── Utils ────────────────────────────────────────────────────────────────────
-
-function formatStudentName(n: string | undefined) {
-  if (!n) return "";
-  return n.trim().toLowerCase().split(/\s+/).map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
-}
-
-function getGreeting() {
-  const h = new Date().getHours();
-  if (h >= 5 && h < 12) return "Good morning";
-  if (h >= 12 && h < 17) return "Good afternoon";
-  return "Good evening";
-}
-
-function parseFeedbackText(text: string) {
-  const n = text.toLowerCase();
-  return { isGiven: (n.includes("given") && !n.includes("not given")) || n.includes("submitted") };
 }
 
 function getCubicBezierPath(pts: { x: number; y: number }[]) {
@@ -105,25 +75,28 @@ function GpaTrendGraph({
   points: GpaTrendPoint[];
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const [containerW, setContainerW] = useState(0);
+  const [{ width: containerW, height: H, em }, setSize] = useState({ width: 0, height: 0, em: 0 });
   const [activeIdx, setActiveIdx] = useState(points.length - 1);
 
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
-    setContainerW(Math.floor(el.getBoundingClientRect().width));
-    const obs = new ResizeObserver(([e]) => setContainerW(Math.floor(e.contentRect.width)));
+    const obs = new ResizeObserver(([{ contentRect }]) => setSize({
+      width: Math.floor(contentRect.width),
+      height: Math.floor(contentRect.height),
+      em: parseFloat(getComputedStyle(el).fontSize),
+    }));
     obs.observe(el);
     return () => obs.disconnect();
   }, []);
 
   if (!points || points.length === 0) return null;
 
-  const H = 180;
-  const PX = 36;
-  const PT = 24;
-  const PB = 30;
-  const CW = Math.max(0, containerW - PX * 2);
+  const PX = Math.min(containerW * 0.09, em * 3);
+  const PT = em * 2;
+  const PB = em * 2.5;
+  const width = Math.max(containerW, points.length * em * 4);
+  const CW = width - PX * 2;
   const CH = H - PT - PB;
 
   const gpas = points.map((p) => p.gpa);
@@ -131,7 +104,7 @@ function GpaTrendGraph({
   const range = 10 - minG || 1;
 
   const coords = points.map((pt, i) => ({
-    x: PX + (i / Math.max(1, points.length - 1)) * CW,
+    x: points.length === 1 ? width / 2 : PX + (i / (points.length - 1)) * CW,
     y: PT + CH - ((pt.gpa - minG) / range) * CH,
     diff: i > 0 ? pt.gpa - points[i - 1].gpa : null,
     pt,
@@ -145,94 +118,59 @@ function GpaTrendGraph({
   const avg = gpas.reduce((a, b) => a + b, 0) / gpas.length;
 
   return (
-    <div className="space-y-3">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/40">
-            Semester Performance
-          </p>
-          <div className="flex items-center gap-2 mt-0.5">
-            <h2 className="text-sm sm:text-base font-bold text-foreground tracking-tight">
-              GPA History
-            </h2>
-          </div>
-        </div>
-        {/* Compact metrics */}
-        <div className="flex divide-x divide-border/20 border border-border/20 rounded-lg overflow-hidden shrink-0 self-start sm:self-auto">
-          {[
-            { label: "Latest", val: latest, primary: false },
-            { label: "Peak", val: peak, primary: true },
-            { label: "Avg", val: avg, primary: false },
-          ].map((m) => (
-            <div key={m.label} className="px-3 sm:px-4 py-2 text-center">
-              <p className="text-[9px] sm:text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/40">
-                {m.label}
-              </p>
-              <p className={`text-sm sm:text-base font-bold leading-none mt-0.5 ${m.primary ? "text-primary" : "text-foreground"}`}>
-                {m.val.toFixed(2)}
-              </p>
-            </div>
-          ))}
+    <div className="desk-graph">
+      <div className="desk-row">
+        <h2>GPA history</h2>
+        <div className="desk-legend">
+          <span>Latest {latest.toFixed(2)}</span>
+          <span>Peak {peak.toFixed(2)}</span>
+          <span>Avg {avg.toFixed(2)}</span>
         </div>
       </div>
-
-      {/* Active semester info */}
-      {active && (
-        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-          <span className="text-xs sm:text-sm text-muted-foreground/50 truncate max-w-[200px]">
-            {active.pt.name}
-          </span>
-          <span className="text-xs sm:text-sm font-bold text-foreground">
-            {active.pt.gpa.toFixed(2)} GPA
-          </span>
-          {active.diff !== null && (
-            <span className={`text-xs sm:text-sm font-semibold ${active.diff >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
-              {active.diff >= 0 ? `+${active.diff.toFixed(2)}` : active.diff.toFixed(2)}
-            </span>
-          )}
-        </div>
-      )}
-
+      <p>{active.pt.name} · <b>{active.pt.gpa.toFixed(2)} GPA</b>
+        {active.diff !== null && <strong> {active.diff >= 0 ? "+" : ""}{active.diff.toFixed(2)}</strong>}
+      </p>
       {/* Chart */}
-      <div ref={containerRef} className="w-full">
+      <div ref={containerRef} className="desk-plot">
           {containerW > 0 && (
-            <svg width={containerW} height={H} className="block overflow-visible">
+            <svg width={width} height={H} className="block overflow-visible">
               {gridVals.map((v) => {
                 const y = PT + CH - ((v - minG) / range) * CH;
                 return (
                   <g key={v}>
-                    <line x1={PX - 6} y1={y} x2={containerW - PX + 6} y2={y}
+                    <line x1={PX - em / 2} y1={y} x2={width - PX + em / 2} y2={y}
                       stroke="var(--border)" strokeOpacity={0.25} strokeDasharray="4 5" strokeWidth={0.8} />
-                    <text x={PX - 10} y={y + 4} textAnchor="end" fontSize={10}
-                      fill="var(--muted-foreground)" opacity={0.7} fontFamily="system-ui">{v}</text>
+                    <text x={PX - em * .65} y={y + em * .32} textAnchor="end" fontSize=".9em"
+                      fill="var(--muted-foreground)" fontFamily="system-ui">{v}</text>
                   </g>
                 );
               })}
 
               {pathD && (
                 <path d={pathD} fill="none" stroke="var(--primary)"
-                  strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+                  className="desk-curve" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" />
               )}
 
               {coords.map((c, i) => {
                 const sel = activeIdx === i;
                 return (
-                  <g key={c.pt.id} onClick={() => setActiveIdx(i)} style={{ cursor: "pointer" }}>
-                    {sel && <circle cx={c.x} cy={c.y} r={10} fill="var(--primary)" fillOpacity={0.08} />}
-                    <circle cx={c.x} cy={c.y} r={sel ? 4.5 : 3}
-                      fill={sel ? "var(--background)" : "var(--primary)"}
+                  <g key={c.pt.id} role="button" tabIndex={0} aria-label={c.pt.name} onFocus={() => setActiveIdx(i)}
+                    onKeyDown={e => { if (e.key === "Enter" || e.key === " ") setActiveIdx(i); }}
+                    onMouseEnter={() => setActiveIdx(i)} onClick={() => setActiveIdx(i)} style={{ cursor: "pointer" }}>
+                    {sel && <circle cx={c.x} cy={c.y} r={em * .9} fill="var(--primary)" fillOpacity={0.08} />}
+                    <circle cx={c.x} cy={c.y} r={em * (sel ? .4 : .27)}
+                      fill={sel ? "var(--card)" : "var(--primary)"}
                       stroke="var(--primary)" strokeWidth={sel ? 2 : 0} />
-                    <text x={c.x} y={c.y - 11} textAnchor="middle" fontSize={11}
+                    <text x={c.x} y={c.y - em} textAnchor="middle" fontSize="1em"
                       fontWeight={sel ? 700 : 500} fill="var(--foreground)"
-                      opacity={sel ? 1 : 0.75} fontFamily="system-ui">
+                      fontFamily="system-ui">
                       {c.pt.gpa.toFixed(2)}
                     </text>
-                    <text x={c.x} y={H - 6} textAnchor="middle" fontSize={10}
+                    <text x={c.x} y={H - em * .55} textAnchor="middle" fontSize=".9em"
                       fontWeight={sel ? 600 : 400}
                       fill={sel ? "var(--primary)" : "var(--muted-foreground)"}
-                      opacity={sel ? 0.9 : 0.65} fontFamily="system-ui">
-                      {c.pt.name.replace(/semester/gi, "").replace(/20\d\d/g, "").trim() || c.pt.name}
+                      fontFamily="system-ui">
+                      {c.pt.name.replace(/semester/gi, "Sem").replace(/20\d\d/g, "").trim().slice(0, 8) || c.pt.name.slice(0, 8)}
                     </text>
                   </g>
                 );
@@ -244,107 +182,16 @@ function GpaTrendGraph({
   );
 }
 
-// ─── Skeleton ─────────────────────────────────────────────────────────────────
-
-function Sk({ className = "" }: { className?: string }) {
-  return <div className={`animate-pulse rounded bg-muted/50 ${className}`} />;
-}
-
-function DashboardSkeleton() {
-  return (
-    <div className="w-full space-y-8 sm:space-y-10">
-      <div className="pb-6 sm:pb-8 border-b border-border/10 space-y-3">
-        <Sk className="h-3 w-24" />
-        <Sk className="h-10 sm:h-14 w-48 sm:w-64" />
-        <Sk className="h-3 w-36" />
-      </div>
-      <div className="grid grid-cols-1 xl:grid-cols-[1fr_260px] items-start">
-        <div className="pr-0 xl:pr-12 space-y-8 sm:space-y-10">
-          <div className="grid grid-cols-1 xl:grid-cols-2 gap-8 xl:gap-12">
-            <div className="space-y-5">
-              <div className="space-y-2">
-                <Sk className="h-3 w-24" />
-                <Sk className="h-12 sm:h-16 w-36 sm:w-44" />
-              </div>
-              <div className="space-y-2">
-                <div className="flex justify-between"><Sk className="h-3 w-24" /><Sk className="h-3 w-20" /></div>
-                <Sk className="h-px w-full" />
-              </div>
-              <div className="grid grid-cols-3 pt-4 sm:pt-5 border-t border-border/10 gap-2">
-                {[...Array(3)].map((_, i) => (
-                  <div key={i} className={`space-y-1.5 ${i > 0 ? "pl-3 border-l border-border/10" : ""}`}>
-                    <Sk className="h-2.5 w-12" /><Sk className="h-6 w-8" /><Sk className="h-2.5 w-10" />
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="space-y-5 border-t xl:border-t-0 border-border/10 pt-8 xl:pt-0">
-              <div className="space-y-2">
-                <Sk className="h-3 w-24" />
-                <Sk className="h-12 sm:h-16 w-36 sm:w-44" />
-              </div>
-              <div className="space-y-2">
-                <div className="flex justify-between"><Sk className="h-3 w-24" /><Sk className="h-3 w-20" /></div>
-                <Sk className="h-px w-full" />
-              </div>
-              <div className="grid grid-cols-3 pt-4 sm:pt-5 border-t border-border/10 gap-2">
-                {[...Array(3)].map((_, i) => (
-                  <div key={i} className={`space-y-1.5 ${i > 0 ? "pl-3 border-l border-border/10" : ""}`}>
-                    <Sk className="h-2.5 w-12" /><Sk className="h-6 w-8" /><Sk className="h-2.5 w-10" />
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-          {/* OD skeleton with separators */}
-          <div className="border-t border-border/10 pt-6 sm:pt-8 space-y-4">
-            <div className="flex justify-between items-center">
-              <Sk className="h-3 w-20" />
-              <Sk className="h-3 w-16" />
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-0 pt-1">
-              <div className="space-y-1.5 pr-0 sm:pr-8">
-                <Sk className="h-7 sm:h-8 w-16" />
-                <Sk className="h-3 w-24" />
-              </div>
-              <div className="space-y-1.5 pl-0 sm:pl-8 border-t sm:border-t-0 sm:border-l border-border/10 pt-4 sm:pt-0">
-                <Sk className="h-7 sm:h-8 w-16" />
-                <Sk className="h-3 w-24" />
-              </div>
-            </div>
-          </div>
-          <div className="space-y-4 border-t border-border/10 pt-6 sm:pt-8">
-            <div className="flex justify-between items-center">
-              <Sk className="h-5 w-24" /><Sk className="h-9 w-36 rounded-lg" />
-            </div>
-            <Sk className="h-3 w-44" />
-            <Sk className="h-[180px] w-full" />
-          </div>
-        </div>
-        <div className="mt-8 xl:mt-0 pt-6 xl:pt-0 border-t xl:border-t-0 xl:border-l border-border/10 xl:pl-8 space-y-5">
-          <Sk className="h-3 w-20" />
-          {[...Array(5)].map((_, i) => (
-            <div key={i} className="flex items-center justify-between py-0.5">
-              <div className="flex items-center gap-3"><Sk className="h-4 w-4 rounded" /><Sk className="h-3.5 w-24" /></div>
-              <Sk className="h-3.5 w-3.5" />
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
-
 // ─── Main ─────────────────────────────────────────────────────────────────────
 
 export default function DashboardHomePage() {
   const { isLoggedIn, loading: authLoading } = useAuth();
 
-  const { data: combinedData, loading, error, retry: loadData } = useOfflineData<{
+  const { data: combinedData, loading, error, isStale, retry: loadData } = useOfflineData<{
     cgpaData: CgpaData | null;
     feedbackData: FeedbackStatus[] | null;
     profile: ProfileData | null;
+    profileImageUrl?: string | null;
     gpaTrend: GpaTrendPoint[];
     attendanceData: AttendanceRecord[] | null;
     odDetails: StudentOdDetails | null;
@@ -353,6 +200,9 @@ export default function DashboardHomePage() {
     fetcher: async () => {
       // Stagger requests across the shared connection pool so VTOP isn't overwhelmed
       const profileRes = await getStudentProfile().catch(() => null);
+      const profileImgRes = await getStudentProfileImage(
+        profileRes?.success ? profileRes.data?.student?.registerNumber : undefined
+      ).catch(() => null);
       const cgpaRes = await getCgpaPage().catch((e) => ({ success: false, error: String(e), cgpaData: undefined }));
       const feedbackRes = await getFeedbackStatus().catch((e) => ({ success: false, error: String(e), data: undefined }));
       const gradeRes = await getStudentGradeView().catch(() => null);
@@ -397,6 +247,7 @@ export default function DashboardHomePage() {
         cgpaData: cgpaRes.success && cgpaRes.cgpaData ? cgpaRes.cgpaData : null,
         feedbackData: feedbackRes.success && feedbackRes.data ? feedbackRes.data : null,
         profile: profileRes?.success && profileRes.data ? profileRes.data : null,
+        profileImageUrl: profileImgRes?.success && profileImgRes.dataUrl ? profileImgRes.dataUrl : null,
         gpaTrend,
         attendanceData: attendanceRes?.success && attendanceRes.data ? attendanceRes.data : null,
         odDetails: odRes?.success && odRes.data ? odRes.data : null,
@@ -414,6 +265,7 @@ export default function DashboardHomePage() {
   const cgpaData = combinedData?.cgpaData ?? null;
   const feedbackData = combinedData?.feedbackData ?? null;
   const profile = combinedData?.profile ?? null;
+  const avatarSrc = combinedData?.profileImageUrl || profile?.student?.photoUrl || null;
   const gpaTrend = combinedData?.gpaTrend ?? [];
 
   const attendanceData = useMemo(() => {
@@ -460,313 +312,64 @@ export default function DashboardHomePage() {
     return null;
   }, [combinedData?.odDetails]);
 
-  const formattedDate = useMemo(
-    () => new Date().toLocaleDateString("default", { weekday: "long", month: "long", day: "numeric", year: "numeric" }),
-    [],
-  );
-
-  const studentName = profile?.student?.name ? formatStudentName(profile.student.name) : null;
-
-  if (authLoading || (loading && !cgpaData && !feedbackData)) return <DashboardSkeleton />;
-
-  if (error && !cgpaData && !feedbackData) {
-    return (
-      <div className="flex h-full items-center justify-center">
-        <ErrorDisplay message={error} onRetry={loadData} />
-      </div>
-    );
-  }
-
-  const progressPct = cgpaData
-    ? Math.min(100, (cgpaData.earnedCredits / cgpaData.totalCreditsRequired) * 100)
-    : 0;
-
+  const { setAvatar, today } = useOutletContext<{ setAvatar: (value: string | null) => void; today: Date }>();
+  useEffect(() => {
+    if (combinedData) setAvatar(avatarSrc);
+  }, [avatarSrc, combinedData, setAvatar]);
+  const progress = cgpaData?.totalCreditsRequired
+    ? Math.min(100, cgpaData.earnedCredits / cgpaData.totalCreditsRequired * 100)
+    : null;
+  const cards = [
+    { label: "Cumulative GPA", icon: GraduationCap, art: Trophy, path: "grades",
+      value: cgpaData?.currentCgpa.toFixed(2), unit: "/ 10.00",
+      detail: cgpaData && `${cgpaData.nonGradedCore} non-graded core` },
+    { label: "Attendance", icon: UserCheck, art: CalendarCheck, path: "attendance",
+      value: attendanceStats && `${attendanceStats.formattedPct}%`,
+      detail: attendanceStats && `${attendanceStats.totalAttended} / ${attendanceStats.totalClasses} classes · ${attendanceStats.totalCourses} courses`,
+      progress: attendanceStats?.percentage },
+    { label: "Degree progress", icon: Layers, art: LibraryBig, path: "curriculum",
+      value: progress !== null ? `${progress.toFixed(0)}%` : null,
+      detail: cgpaData && `${cgpaData.earnedCredits} / ${cgpaData.totalCreditsRequired} credits earned`, progress },
+    { label: "On duty", icon: Award, art: Medal, path: "od",
+      value: odDetails?.totalCount, unit: "hours",
+      detail: odDetails && `${odDetails.records.length} events · View details` },
+  ];
+  const pending = authLoading || loading;
   return (
-    <div className="w-full space-y-8 sm:space-y-10">
-
-      {/* Error banner */}
-      {error && (
-        <div className="flex items-center justify-between px-3 sm:px-4 py-2.5 border border-destructive/15 rounded-lg gap-3">
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="w-1 h-1 rounded-full bg-destructive shrink-0" />
-            <span className="text-xs text-destructive/70 truncate">Sync failed — showing cached data</span>
-          </div>
-          <button onClick={loadData}
-            className="text-[10px] font-bold uppercase tracking-widest text-destructive/50 hover:text-destructive transition-colors shrink-0 focus:outline-none">
-            Retry
-          </button>
-        </div>
-      )}
-
-      {/* ── Header ── */}
-      <header className="pb-6 sm:pb-8 border-b border-border/10">
-        <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-widest text-muted-foreground/35 mb-1.5">
-          {getGreeting()}
-        </p>
-        <h1 className="text-3xl sm:text-4xl lg:text-5xl xl:text-6xl font-bold tracking-tight text-foreground leading-none">
-          {studentName ?? "Academic Dashboard"}
-        </h1>
-        <p className="text-xs sm:text-sm text-muted-foreground/35 mt-2 sm:mt-3">{formattedDate}</p>
-      </header>
-
-      {/* ── Grid: 1 col → 2 col at xl ── */}
-      <div className="grid grid-cols-1 xl:grid-cols-[1fr_250px] items-start">
-
-        {/* Left column */}
-        <div className="pr-0 xl:pr-12 space-y-8 sm:space-y-10 min-w-0">
-
-          {/* Academic Overview: CGPA & Attendance */}
-          {(cgpaData || attendanceStats) && (
-            <div className={`grid grid-cols-1 ${attendanceStats ? "xl:grid-cols-2 gap-8 xl:gap-12" : "max-w-xl gap-8"}`}>
-              {/* CGPA */}
-              {cgpaData && (
-                <div className="space-y-5 sm:space-y-6">
-                  {/* Number */}
-                  <div>
-                    <div className="flex items-center gap-2 mb-2 sm:mb-3">
-                      <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-widest text-muted-foreground/35">
-                        Cumulative GPA
-                      </p>
-                    </div>
-                    <div className="flex items-baseline gap-3 sm:gap-4 flex-wrap">
-                      <span className="text-5xl sm:text-6xl lg:text-7xl font-bold tracking-tighter text-foreground leading-none">
-                        {cgpaData.currentCgpa.toFixed(2)}
-                      </span>
-                      <span className="text-base sm:text-lg font-medium text-muted-foreground/40">/ 10.00</span>
-                    </div>
-                  </div>
-
-                  {/* Progress */}
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between gap-3 flex-wrap">
-                      <span className="text-[10px] sm:text-xs font-semibold uppercase tracking-widest text-muted-foreground/35">
-                        Degree Progress
-                      </span>
-                      <span className="text-xs sm:text-sm font-semibold text-foreground/70">
-                        {cgpaData.earnedCredits} / {cgpaData.totalCreditsRequired} cr
-                        <span className="text-muted-foreground/40 ml-1">({progressPct.toFixed(0)}%)</span>
-                      </span>
-                    </div>
-                    <div className="relative w-full h-px bg-border/40 overflow-hidden rounded-full">
-                      <div
-                        className="absolute inset-y-0 left-0 bg-foreground/40 rounded-full transition-all duration-700"
-                        style={{ width: `${progressPct}%` }}
-                      />
-                    </div>
-                  </div>
-
-                  {/* 3 stats */}
-                  <div className="grid grid-cols-3 border-t border-border/10 pt-5 sm:pt-6">
-                    {[
-                      { label: "Earned", value: cgpaData.earnedCredits, sub: "credits" },
-                      { label: "Required", value: cgpaData.totalCreditsRequired, sub: "for degree" },
-                      { label: "Non-graded", value: cgpaData.nonGradedCore, sub: "core" },
-                    ].map((s, idx) => (
-                      <div key={s.label} className={`space-y-0.5 sm:space-y-1 ${idx > 0 ? "pl-3 sm:pl-4 border-l border-border/10" : ""}`}>
-                        <p className="text-[9px] sm:text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/30">
-                          {s.label}
-                        </p>
-                        <p className="text-xl sm:text-2xl lg:text-3xl font-bold text-foreground leading-none">{s.value}</p>
-                        <p className="text-[10px] sm:text-xs text-muted-foreground/40">{s.sub}</p>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Attendance */}
-              {attendanceStats && (
-                <div className={`space-y-5 sm:space-y-6 ${cgpaData ? "border-t xl:border-t-0 border-border/10 pt-8 xl:pt-0" : ""}`}>
-                  {/* Number */}
-                  <div>
-                    <div className="flex items-center gap-2 mb-2 sm:mb-3">
-                      <Link
-                        to="/dashboard/attendance"
-                        className="text-[10px] sm:text-xs font-semibold uppercase tracking-widest text-muted-foreground/35 hover:text-foreground transition-colors"
-                      >
-                        Avg Attendance
-                      </Link>
-                    </div>
-                    <div className="flex items-baseline gap-3 sm:gap-4 flex-wrap">
-                      <span className="text-5xl sm:text-6xl lg:text-7xl font-bold tracking-tighter text-foreground leading-none">
-                        {attendanceStats.formattedPct}%
-                      </span>
-                      <span className="text-base sm:text-lg font-medium text-muted-foreground/40">
-                        {attendanceStats.totalAttended}/{attendanceStats.totalClasses} classes
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Progress */}
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between gap-3 flex-wrap">
-                      <span className="text-[10px] sm:text-xs font-semibold uppercase tracking-widest text-muted-foreground/35">
-                        Attendance Standing
-                      </span>
-                      <span className="text-xs sm:text-sm font-semibold text-foreground/70">
-                        {attendanceStats.percentage.toFixed(0)}% Overall
-                      </span>
-                    </div>
-                    <div className="relative w-full h-px bg-border/40 overflow-hidden rounded-full">
-                      <div
-                        className="absolute inset-y-0 left-0 bg-foreground/40 rounded-full transition-all duration-700"
-                        style={{ width: `${Math.min(100, attendanceStats.percentage)}%` }}
-                      />
-                    </div>
-                  </div>
-
-                  {/* 3 stats */}
-                  <div className="grid grid-cols-3 border-t border-border/10 pt-5 sm:pt-6">
-                    {[
-                      { label: "Attended", value: attendanceStats.totalAttended, sub: "classes" },
-                      { label: "Conducted", value: attendanceStats.totalClasses, sub: "total" },
-                      { label: "Courses", value: attendanceStats.totalCourses, sub: "enrolled" },
-                    ].map((s, idx) => (
-                      <div key={s.label} className={`space-y-0.5 sm:space-y-1 ${idx > 0 ? "pl-3 sm:pl-4 border-l border-border/10" : ""}`}>
-                        <p className="text-[9px] sm:text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/30">
-                          {s.label}
-                        </p>
-                        <p className="text-xl sm:text-2xl lg:text-3xl font-bold text-foreground leading-none">
-                          {s.value}
-                        </p>
-                        <p className="text-[10px] sm:text-xs text-muted-foreground/40">{s.sub}</p>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* On Duty (OD) */}
-          {odDetails && (
-            <div className="border-t border-border/10 pt-6 sm:pt-8 min-w-0">
-              <div className="flex items-center justify-between gap-3 pb-3 sm:pb-4">
-                <Link
-                  to="/dashboard/od"
-                  className="group flex items-center gap-1.5 text-[10px] sm:text-xs font-semibold uppercase tracking-widest text-muted-foreground/40 hover:text-foreground transition-colors"
-                >
-                  <Award className="w-4 h-4 text-primary shrink-0" />
-                  <span>On Duty</span>
-                </Link>
-                <Link
-                  to="/dashboard/od"
-                  className="text-xs font-semibold text-primary hover:underline flex items-center gap-0.5 shrink-0"
-                >
-                  <span>View Details</span>
-                  <ChevronRight className="w-3.5 h-3.5" />
-                </Link>
-              </div>
-
-              {/* Stats: Vertical divider on sm+, vertical stack on smaller screens (single horizontal separator per section) */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-0">
-                {/* Total OD Hours */}
-                <div className="flex flex-col gap-1 pr-0 sm:pr-8 min-w-0">
-                  <span className="text-2xl sm:text-3xl font-black text-foreground leading-none tabular-nums">
-                    {odDetails.totalCount}
-                  </span>
-                  <span className="text-xs sm:text-sm font-semibold text-muted-foreground/60 uppercase tracking-wider">
-                    Total OD Hours
-                  </span>
-                </div>
-
-                {/* Total Events */}
-                <div className="flex flex-col gap-1 pl-0 sm:pl-8 border-t sm:border-t-0 sm:border-l border-border/10 pt-4 sm:pt-0 min-w-0">
-                  <span className="text-2xl sm:text-3xl font-black text-foreground leading-none tabular-nums">
-                    {odDetails.records.length}
-                  </span>
-                  <span className="text-xs sm:text-sm font-semibold text-muted-foreground/60 uppercase tracking-wider">
-                    Total Events
-                  </span>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* GPA Graph */}
-          {gpaTrend.length > 0 && (
-            <div className="border-t border-border/10 pt-6 sm:pt-8 min-w-0">
-              <GpaTrendGraph
-                points={gpaTrend}
-              />
-            </div>
-          )}
-        </div>
-
-        {/* ── Right sidebar ── */}
-        <div className="
-          w-full xl:w-[250px]
-          mt-8 xl:mt-0
-          pt-6 xl:pt-0
-          border-t xl:border-t-0 border-border/10
-          xl:border-l xl:border-border/10 xl:pl-7
-          xl:sticky xl:top-6
-          flex flex-col gap-6 xl:gap-5
-        ">
-
-          {/* Quick Access */}
-          <div className="space-y-1.5">
-            <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-widest text-muted-foreground/35">
-              Quick Access
-            </p>
-            <nav>
-              {QUICK_LINKS.map((link) => {
-                const Icon = link.icon;
-                return (
-                  <Link key={link.path} to={link.path}
-                    className="group flex items-center justify-between py-2.5 sm:py-3 px-2 rounded-md hover:bg-muted/40 transition-colors duration-150">
-                    <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-                      <Icon className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-muted-foreground/35 group-hover:text-foreground/55 transition-colors shrink-0" />
-                      <span className="text-xs sm:text-sm font-medium text-foreground/60 group-hover:text-foreground/90 transition-colors truncate">
-                        {link.label}
-                      </span>
-                    </div>
-                    <ChevronRight className="w-3.5 h-3.5 text-muted-foreground/15 group-hover:text-muted-foreground/40 transition-colors shrink-0" />
-                  </Link>
-                );
-              })}
-            </nav>
-          </div>
-
-          {/* Feedback */}
-          {feedbackData && feedbackData.length > 0 && (
-            <div className="space-y-4 xl:pt-5 xl:border-t xl:border-border/10">
-              <div className="flex items-center gap-2">
-                <MessageSquare className="w-3.5 h-3.5 text-muted-foreground/30 shrink-0" />
-                <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-widest text-muted-foreground/35">
-                  Feedback Status
-                </p>
-              </div>
-              <div className="space-y-4">
-                {feedbackData.map((item, idx) => {
-                  const mid = parseFeedbackText(item.midSemester);
-                  const tee = parseFeedbackText(item.teeSemester);
-                  const isCurriculum = item.type.toLowerCase().includes("curriculum");
-                  return (
-                    <div key={idx} className="space-y-2.5">
-                      <p className="text-[9px] sm:text-[10px] font-bold uppercase tracking-widest text-muted-foreground/30">
-                        {isCurriculum ? "Curriculum" : "Course"}
-                      </p>
-                      {[
-                        { label: "Mid Semester", status: mid },
-                        { label: "End Semester", status: tee },
-                      ].map((row) => (
-                        <div key={row.label} className="flex items-center justify-between">
-                          <span className="text-xs sm:text-sm text-muted-foreground/50">{row.label}</span>
-                          <span className={`text-xs sm:text-sm font-semibold ${row.status.isGiven ? "text-foreground/60" : "text-destructive/60"}`}>
-                            {row.status.isGiven ? "✓ Submitted" : "✗ Pending"}
-                          </span>
-                        </div>
-                      ))}
-                      {idx < feedbackData.length - 1 && <div className="border-b border-border/8 pt-0.5" />}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-        </div>
+    <>
+      {(error || isStale) && <div className="desk-warning">
+        {isStale ? "Showing saved dashboard data." : "Couldn’t load dashboard data."}
+        <button onClick={loadData}>Retry</button>
+      </div>}
+      <div className="desk-grid">
+        <section className="desk-panel desk-stats" aria-label="Academic overview" aria-busy={pending}>
+          {pending && !combinedData ? cards.map(card =>
+            <DesktopSkeleton key={card.path} label={card.label} />
+          ) : cards.map(({label, icon: Icon, art: Art, path, value, unit, detail, progress}) => (
+            <Link to={`/dashboard/${path}`} key={path}>
+              <Art className="desk-art" strokeWidth={1.3}/>
+              <h2><Icon size="1.35em"/>{label}</h2>
+              <div>{value ?? "—"} {value != null && <small>{unit}</small>}</div>
+              {progress != null && <progress value={progress} max={100} aria-label={label}/>}
+              <span>{detail ?? "Unavailable"} <ChevronRight size="1.1em"/></span>
+            </Link>
+          ))}
+        </section>
+        <section className="desk-panel desk-performance">
+          {gpaTrend.length ? <GpaTrendGraph points={gpaTrend}/> : <>
+            <h2>GPA history</h2>
+            {pending ? <DesktopSkeleton className="desk-chart-placeholder" label="Loading semester results"/> : <p>No semester results available.</p>}
+          </>}
+        </section>
+        <section className="desk-panel desk-links">
+          <h2>Quick access</h2>
+          {QUICK_LINKS.map(({icon: Icon, label, path}) => (
+            <Link to={path} key={path}><Icon size="1.35em"/>{label}<ChevronRight size="1.15em"/></Link>
+          ))}
+        </section>
+        <DashboardFeedback records={feedbackData} loading={pending} />
+        <DashboardCalendar today={today}/>
       </div>
-    </div>
+    </>
   );
 }

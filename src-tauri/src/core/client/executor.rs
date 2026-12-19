@@ -52,6 +52,72 @@ impl BaseHttpExecutor {
             client: HttpClientFactory::create_client()?,
         })
     }
+
+    async fn handle_binary_response(
+        resp: reqwest::Response,
+        fallback_filename: &str,
+    ) -> Result<VtopResponse, BackendError> {
+        let status = resp.status();
+        if matches!(
+            status,
+            StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN | StatusCode::NOT_FOUND
+        ) {
+            return Err(BackendError::SessionExpired(format!(
+                "HTTP {}",
+                status.as_u16()
+            )));
+        }
+
+        let content_type = resp
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("")
+            .to_string();
+
+        if content_type.contains("text/html") {
+            let text = resp
+                .text()
+                .await
+                .map_err(|e| BackendError::Network(e.to_string()))?;
+            if VtopPayloadAdapter::is_session_expired(&text) {
+                return Err(BackendError::SessionExpired("Session expired".to_string()));
+            }
+            return Err(BackendError::Other(
+                "Expected file download but received HTML response".to_string(),
+            ));
+        }
+
+        let filename = resp
+            .headers()
+            .get("content-disposition")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|s| {
+                if let Some(pos) = s.find("filename=") {
+                    let val = s[pos + 9..].trim();
+                    if val.starts_with('"') {
+                        if let Some(end) = val[1..].find('"') {
+                            return Some(val[1..=end].to_string());
+                        }
+                    } else {
+                        let part = val.split(';').next().unwrap_or("").trim();
+                        if !part.is_empty() {
+                            return Some(part.to_string());
+                        }
+                    }
+                }
+                None
+            })
+            .unwrap_or_else(|| fallback_filename.to_string());
+
+        let bytes = resp
+            .bytes()
+            .await
+            .map_err(|e| BackendError::Network(e.to_string()))?
+            .to_vec();
+
+        Ok(VtopResponse::Binary { filename, bytes })
+    }
 }
 
 impl VtopExecutor for BaseHttpExecutor {
@@ -143,67 +209,23 @@ impl VtopExecutor for BaseHttpExecutor {
                     .await
                     .map_err(|e| BackendError::Network(e.to_string()))?;
 
-                let status = resp.status();
-                if matches!(
-                    status,
-                    StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN | StatusCode::NOT_FOUND
-                ) {
-                    return Err(BackendError::SessionExpired(format!(
-                        "HTTP {}",
-                        status.as_u16()
-                    )));
+                Self::handle_binary_response(resp, fallback_filename).await
+            }
+            VtopRequest::GetBinary {
+                url,
+                headers,
+                fallback_filename,
+            } => {
+                let mut req = self.client.get(url);
+                for (k, v) in headers {
+                    req = req.header(*k, v.as_str());
                 }
-
-                // Check if response is text/html (indicates error or expired session)
-                let content_type = resp
-                    .headers()
-                    .get(reqwest::header::CONTENT_TYPE)
-                    .and_then(|v| v.to_str().ok())
-                    .unwrap_or("")
-                    .to_string();
-
-                if content_type.contains("text/html") {
-                    let text = resp
-                        .text()
-                        .await
-                        .map_err(|e| BackendError::Network(e.to_string()))?;
-                    if VtopPayloadAdapter::is_session_expired(&text) {
-                        return Err(BackendError::SessionExpired("Session expired".to_string()));
-                    }
-                    return Err(BackendError::Other(
-                        "Expected file download but received HTML response".to_string(),
-                    ));
-                }
-
-                let filename = resp
-                    .headers()
-                    .get("content-disposition")
-                    .and_then(|v| v.to_str().ok())
-                    .and_then(|s| {
-                        if let Some(pos) = s.find("filename=") {
-                            let val = s[pos + 9..].trim();
-                            if val.starts_with('"') {
-                                if let Some(end) = val[1..].find('"') {
-                                    return Some(val[1..=end].to_string());
-                                }
-                            } else {
-                                let part = val.split(';').next().unwrap_or("").trim();
-                                if !part.is_empty() {
-                                    return Some(part.to_string());
-                                }
-                            }
-                        }
-                        None
-                    })
-                    .unwrap_or_else(|| fallback_filename.clone());
-
-                let bytes = resp
-                    .bytes()
+                let resp = req
+                    .send()
                     .await
-                    .map_err(|e| BackendError::Network(e.to_string()))?
-                    .to_vec();
+                    .map_err(|e| BackendError::Network(e.to_string()))?;
 
-                Ok(VtopResponse::Binary { filename, bytes })
+                Self::handle_binary_response(resp, fallback_filename).await
             }
         }
     }

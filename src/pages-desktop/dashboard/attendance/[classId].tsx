@@ -59,7 +59,7 @@ function BigCircularProgress({ percentage }: { percentage: number }) {
   const circumference = 2 * Math.PI * radius;
   const offset = circumference - (Math.min(percentage, 100) / 100) * circumference;
 
-  const stroke = percentage >= 75 ? "text-emerald-500" : "text-destructive";
+  const stroke = percentage >= 75 ? "text-success" : "text-danger-text";
 
   return (
     <div className="relative flex items-center justify-center select-none" style={{ width: size, height: size }}>
@@ -93,7 +93,7 @@ function StatusBadge({ status }: { status: string }) {
 
   if (isPresent) {
     return (
-      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-500 bg-emerald-500/10 px-3 py-1 rounded-full leading-none whitespace-nowrap">
+      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-success bg-success/10 px-3 py-1 rounded-full leading-none whitespace-nowrap">
         <CheckCircle2 className="w-3.5 h-3.5" />
         Present
       </span>
@@ -101,7 +101,7 @@ function StatusBadge({ status }: { status: string }) {
   }
   if (isAbsent) {
     return (
-      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-destructive bg-destructive/10 px-3 py-1 rounded-full leading-none whitespace-nowrap">
+      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-danger-text bg-destructive/10 px-3 py-1 rounded-full leading-none whitespace-nowrap">
         <XCircle className="w-3.5 h-3.5" />
         Absent
       </span>
@@ -130,17 +130,17 @@ function Sk({ className = "" }: { className?: string }) {
 
 function DetailSkeleton() {
   return (
-    <div className="w-full space-y-5">
-      <div className="flex items-center gap-3 pb-4 border-b border-border/20">
+    <div role="status" aria-label="Loading page" aria-busy="true" className="desk-loading w-full space-y-5">
+      <div className="flex items-center gap-3 pb-4 border-b border-border">
         <Sk className="w-8 h-8 rounded" />
         <div className="space-y-2 flex-1">
           <Sk className="h-5 w-48" />
           <Sk className="h-3 w-64" />
         </div>
       </div>
-      <div className="grid grid-cols-6 lg:grid-cols-5 gap-6 py-6 border-b border-border/10">
+      <div className="grid grid-cols-6 lg:grid-cols-5 gap-6 py-6 border-b border-border">
         {[...Array(5)].map((_, i) => (
-          <div key={i} className="pl-2 space-y-2 border-l border-border/10 first:border-0">
+          <div key={i} className="pl-2 space-y-2 border-l border-border first:border-0">
             <Sk className="h-3 w-14" />
             <Sk className="h-6 w-10 mt-1" />
           </div>
@@ -192,7 +192,14 @@ export default function AttendanceDetailPage() {
     retry: load,
   } = useOfflineData<AttendanceDetailRecord[]>({
     cacheKey: classId ? `deskly::cache::attendance_detail_${classId}` : "",
-    fetcher: () => getAttendanceDetail(classId!, record!.slot),
+    fetcher: () => {
+      const semesterId = localStorage.getItem("deskly::cache::attendance_semester") || undefined;
+      return getAttendanceDetail(classId!, record!.slot, {
+        courseId: record!.courseId,
+        courseType: record!.courseTypeCode,
+        semesterId,
+      });
+    },
     enabled: !!classId && !!record,
   });
 
@@ -217,15 +224,11 @@ export default function AttendanceDetailPage() {
     return s.includes("od") || s.includes("duty") || s === "on duty";
   }).length;
 
-  const shell = (children: React.ReactNode) => (
-    <>{children}</>
-  );
-
   if (!record) {
     if (!isOnline || isNetworkError(error, isOnline)) {
-      return shell(<OfflineDisplay onRetry={load} />);
+      return <OfflineDisplay onRetry={load} />;
     }
-    return shell(
+    return (
       <div className="flex flex-col items-center justify-center h-full gap-4">
         <p className="text-muted-foreground text-sm">No course data found.</p>
         <button
@@ -239,14 +242,14 @@ export default function AttendanceDetailPage() {
   }
 
   if (loading && details.length === 0) {
-    return shell(<DetailSkeleton />);
+    return <DetailSkeleton />;
   }
 
   if (error && details.length === 0) {
     if (!isOnline || isNetworkError(error, isOnline)) {
-      return shell(<OfflineDisplay onRetry={load} />);
+      return <OfflineDisplay onRetry={load} />;
     }
-    return shell(
+    return (
       <div className="flex h-full items-center justify-center">
         <ErrorDisplay message={error} onRetry={load} />
       </div>
@@ -264,11 +267,11 @@ export default function AttendanceDetailPage() {
   const needSlots = need > 0 ? Math.ceil(need / multiplier) : 0;
   const canSkipSlots = canSkip > 0 ? Math.floor(canSkip / multiplier) : 0;
 
-  return shell(
-    <div className="w-full space-y-6">
+  return (
+    <div className="desk-page">
 
       {/* ── Header ── */}
-      <header className="pb-4 border-b border-border/10">
+      <header className="pb-4 border-b border-border">
         <button
           onClick={() => navigate("/dashboard/attendance")}
           className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground transition-colors mb-3 group cursor-pointer bg-transparent border-none p-0"
@@ -280,12 +283,12 @@ export default function AttendanceDetailPage() {
         {/* Header content: Stacks vertically on mobile, side-by-side on desktop (md+) */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 w-full">
           <div className="min-w-0 space-y-1.5 text-left w-full md:w-auto">
-            <div className="flex items-center gap-1.5 text-xs text-muted-foreground/60 flex-wrap">
+            <div className="flex items-center gap-1.5 text-xs text-muted-foreground flex-wrap">
               <span className="font-bold text-foreground uppercase tracking-wider">
                 {record.courseCode}
               </span>
               <span>·</span>
-              <span className="font-semibold uppercase text-foreground/80 leading-none">{record.slot}</span>
+              <span className="font-semibold uppercase text-foreground leading-none">{record.slot}</span>
               <span>·</span>
               <span className="uppercase">{formatCourseType(record.courseType)}</span>
             </div>
@@ -294,11 +297,11 @@ export default function AttendanceDetailPage() {
             </h1>
             {record.faculty?.name && (
               <div className="flex items-center gap-1.5">
-                <User className="w-3.5 h-3.5 text-muted-foreground/45 shrink-0" />
-                <span className="text-xs text-muted-foreground/50 font-medium">
+                <User className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+                <span className="text-xs text-muted-foreground font-medium">
                   {record.faculty.name}
                   {record.faculty.school && (
-                    <span className="text-muted-foreground/45 font-bold uppercase ml-1.5">· {record.faculty.school}</span>
+                    <span className="text-muted-foreground font-bold uppercase ml-1.5">· {record.faculty.school}</span>
                   )}
                 </span>
               </div>
@@ -308,65 +311,65 @@ export default function AttendanceDetailPage() {
           {/* Big circular progress aligned vertically/centered on mobile */}
           <div className="shrink-0 flex flex-col items-center gap-1 self-center md:self-auto">
             <BigCircularProgress percentage={record.attendancePercentage} />
-            <p className="text-[10px] text-muted-foreground/45 font-bold uppercase tracking-wider">Attendance</p>
+            <p className="text-xs text-muted-foreground font-bold uppercase tracking-wider">Attendance</p>
           </div>
         </div>
       </header>
 
       {/* ── Summary Stats Grid (2 horizontal rows on smaller screens, 5 columns on desktop lg+) ── */}
-      <div className="grid grid-cols-6 lg:grid-cols-5 gap-y-6 py-6 border-b border-border/10">
+      <div className="desk-metrics grid grid-cols-6 lg:grid-cols-5 gap-y-6 py-6 border-b border-border">
         
         {/* Total Slots */}
         <div className="col-span-2 lg:col-span-1 flex flex-col gap-1.5 pl-2">
           <span className="text-2xl font-black text-foreground leading-none">{totalSlots}</span>
-          <div className="flex items-center gap-1.5 text-muted-foreground/50">
+          <div className="flex items-center gap-1.5 text-muted-foreground">
             <Calendar className="w-3.5 h-3.5 text-primary shrink-0 opacity-60" />
-            <span className="text-[10px] font-bold uppercase tracking-wider">Total Slots</span>
+            <span className="text-xs font-bold uppercase tracking-wider">Total Slots</span>
           </div>
         </div>
 
         {/* Present */}
-        <div className="col-span-2 lg:col-span-1 flex flex-col gap-1.5 pl-4 border-l border-border/10">
+        <div className="col-span-2 lg:col-span-1 flex flex-col gap-1.5 pl-4 border-l border-border">
           <span className="text-2xl font-black text-foreground leading-none">{normalPresentSlots}</span>
-          <div className="flex items-center gap-1.5 text-muted-foreground/50">
-            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0 opacity-80" />
-            <span className="text-[10px] font-bold uppercase tracking-wider">Present</span>
+          <div className="flex items-center gap-1.5 text-muted-foreground">
+            <CheckCircle2 className="w-3.5 h-3.5 text-success shrink-0 opacity-80" />
+            <span className="text-xs font-bold uppercase tracking-wider">Present</span>
           </div>
         </div>
 
         {/* OD Slots */}
-        <div className="col-span-2 lg:col-span-1 flex flex-col gap-1.5 pl-4 border-l border-border/10">
+        <div className="col-span-2 lg:col-span-1 flex flex-col gap-1.5 pl-4 border-l border-border">
           <span className="text-2xl font-black text-primary leading-none">{odSlots}</span>
-          <div className="flex items-center gap-1.5 text-muted-foreground/50">
+          <div className="flex items-center gap-1.5 text-muted-foreground">
             <Award className="w-3.5 h-3.5 text-primary shrink-0 opacity-60" />
-            <span className="text-[10px] font-bold uppercase tracking-wider">OD Slots</span>
+            <span className="text-xs font-bold uppercase tracking-wider">OD Slots</span>
           </div>
         </div>
 
         {/* Absent */}
-        <div className="col-span-3 lg:col-span-1 flex flex-col gap-1.5 pt-4 lg:pt-0 pl-2 lg:pl-6 border-t lg:border-t-0 lg:border-l border-border/10">
+        <div className="col-span-3 lg:col-span-1 flex flex-col gap-1.5 pt-4 lg:pt-0 pl-2 lg:pl-6 border-t lg:border-t-0 lg:border-l border-border">
           <span className="text-2xl font-black text-foreground leading-none">{calculatedAbsentSlots}</span>
-          <div className="flex items-center gap-1.5 text-muted-foreground/50">
-            <XCircle className="w-3.5 h-3.5 text-destructive shrink-0 opacity-80" />
-            <span className="text-[10px] font-bold uppercase tracking-wider">Absent</span>
+          <div className="flex items-center gap-1.5 text-muted-foreground">
+            <XCircle className="w-3.5 h-3.5 text-danger-text shrink-0 opacity-80" />
+            <span className="text-xs font-bold uppercase tracking-wider">Absent</span>
           </div>
         </div>
 
         {/* Can Miss / Need to Attend */}
-        <div className="col-span-3 lg:col-span-1 flex flex-col gap-1.5 pt-4 lg:pt-0 pl-4 lg:pl-6 border-t lg:border-t-0 border-l lg:border-l border-border/10">
+        <div className="col-span-3 lg:col-span-1 flex flex-col gap-1.5 pt-4 lg:pt-0 pl-4 lg:pl-6 border-t lg:border-t-0 border-l lg:border-l border-border">
           <div className="flex items-baseline gap-1.5 leading-none">
-            <span className={`text-2xl font-black leading-none ${needSlots > 0 ? "text-destructive" : canSkipSlots > 0 ? "text-emerald-500" : "text-foreground"}`}>
+            <span className={`text-2xl font-black leading-none ${needSlots > 0 ? "text-danger-text" : canSkipSlots > 0 ? "text-success" : "text-foreground"}`}>
               {needSlots > 0 ? needSlots : canSkipSlots > 0 ? canSkipSlots : 0}
             </span>
             {needSlots > 0 ? (
-              <span className="text-[10px] text-destructive/80 font-bold uppercase tracking-wider">to 75%</span>
+              <span className="text-xs text-danger-text font-bold uppercase tracking-wider">to 75%</span>
             ) : canSkipSlots > 0 ? (
-              <span className="text-[10px] text-emerald-500/80 font-bold uppercase tracking-wider">to skip</span>
+              <span className="text-xs text-success font-bold uppercase tracking-wider">to skip</span>
             ) : null}
           </div>
-          <div className="flex items-center gap-1.5 text-muted-foreground/50">
+          <div className="flex items-center gap-1.5 text-muted-foreground">
             <BarChart3 className="w-3.5 h-3.5 text-primary shrink-0 opacity-60" />
-            <span className="text-[10px] font-bold uppercase tracking-wider">
+            <span className="text-xs font-bold uppercase tracking-wider">
               {needSlots > 0 ? "Need to Attend" : "Can Miss"}
             </span>
           </div>
@@ -374,37 +377,37 @@ export default function AttendanceDetailPage() {
       </div>
 
       {/* ── Date-wise Log ────────────────────────────────────────────────────── */}
-      <div className="space-y-3">
-        <div className="flex items-center justify-between pb-2 border-b border-border/10">
+      <div className="desk-sheet space-y-3">
+        <div className="flex items-center justify-between pb-2 border-b border-border">
           <div>
             <h2 className="text-xs font-bold text-primary uppercase tracking-widest leading-none">Session Log</h2>
-            <p className="text-xs text-muted-foreground/60 font-semibold">{details.length} sessions recorded</p>
+            <p className="text-xs text-muted-foreground font-semibold">{details.length} sessions recorded</p>
           </div>
         </div>
 
         {details.length === 0 ? (
           !isOnline || isNetworkError(error, isOnline) ? (
             <div className="flex flex-col items-center justify-center py-16 gap-3 text-center">
-              <WifiOff className="w-8 h-8 text-muted-foreground/30" />
+              <WifiOff className="w-8 h-8 text-muted-foreground" />
               <p className="text-sm font-bold text-foreground">Session logs offline</p>
               <p className="text-xs text-muted-foreground">Connect to network to sync detailed logs.</p>
               <button
                 onClick={() => load()}
                 disabled={isRetrying || loading || !isOnline}
-                className="mt-1 min-w-[144px] h-9 px-4 py-2 rounded-md bg-primary/10 hover:bg-primary/15 text-primary text-xs font-bold transition-all border border-primary/20 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center justify-center text-center shrink-0"
+                className="mt-1 min-w-36 h-9 px-4 py-2 rounded-md bg-primary/10 hover:bg-primary/15 text-primary text-xs font-bold transition-all border border-primary/20 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center justify-center text-center shrink-0"
               >
                 {isRetrying ? "Connecting..." : !isOnline ? "Offline" : "Retry Connection"}
               </button>
             </div>
           ) : (
             <div className="flex flex-col items-center justify-center py-16 gap-3 text-center">
-              <Calendar className="w-8 h-8 text-muted-foreground/20" />
+              <Calendar className="w-8 h-8 text-muted-foreground" />
               <p className="text-sm font-bold text-foreground">No sessions</p>
               <p className="text-xs text-muted-foreground">Detailed log hasn't been synced.</p>
             </div>
           )
         ) : (
-          <div className="flex flex-col divide-y divide-border/10">
+          <div className="desk-records flex flex-col divide-y divide-border/10">
             {details.map((row, i) => (
               <div
                 key={`${row.serialNo}-${i}`}
@@ -413,7 +416,7 @@ export default function AttendanceDetailPage() {
                 {/* Top line (mobile) / Left part (desktop) */}
                 <div className="flex items-center gap-3 sm:gap-4 min-w-0 flex-1">
                   {/* Serial */}
-                  <span className="text-xs font-bold text-muted-foreground/35 tabular-nums w-5 shrink-0 text-right leading-none">
+                  <span className="text-xs font-bold text-muted-foreground tabular-nums w-5 shrink-0 text-right leading-none">
                     {row.serialNo ?? i + 1}
                   </span>
 
@@ -424,14 +427,14 @@ export default function AttendanceDetailPage() {
 
                   {/* Slot */}
                   <div className="shrink-0 w-14 sm:w-16">
-                    <span className="font-mono text-xs font-bold text-foreground/80 block leading-none">
+                    <span className="font-mono text-xs font-bold text-foreground block leading-none">
                       {row.slot}
                     </span>
                   </div>
 
                   {/* Day & Time (desktop) */}
                   <div className="flex-1 min-w-0 hidden sm:block">
-                    <span className="text-xs text-muted-foreground/50 font-medium truncate block leading-none">
+                    <span className="text-xs text-muted-foreground font-medium truncate block leading-none">
                       {formatDayAndTime(row.dayAndTime)}
                     </span>
                   </div>
@@ -440,10 +443,10 @@ export default function AttendanceDetailPage() {
                 {/* Bottom line (mobile only) / Right part (desktop) */}
                 <div className="flex items-center justify-between sm:justify-end gap-4 pl-8 sm:pl-0 shrink-0">
                   {/* Day & Time (mobile) */}
-                  <span className="text-xs text-muted-foreground/50 font-medium sm:hidden leading-none">
+                  <span className="text-xs text-muted-foreground font-medium sm:hidden leading-none">
                     {formatDayAndTime(row.dayAndTime)}
                   </span>
-                  
+
                   {/* Status badge */}
                   <StatusBadge status={row.status} />
                 </div>

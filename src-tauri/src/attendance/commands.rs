@@ -19,11 +19,22 @@ pub async fn attendance_get_detail(
     app: AppHandle,
     class_id: String,
     slot_name: String,
+    course_id: Option<String>,
+    course_type: Option<String>,
+    semester_id: Option<String>,
     store: State<'_, AuthStore>,
 ) -> Result<AttendanceDetailResponse, String> {
-    AttendanceService::get_detail(&app, &store, class_id, slot_name)
-        .await
-        .map_err(Into::into)
+    AttendanceService::get_detail(
+        &app,
+        &store,
+        class_id,
+        slot_name,
+        course_id,
+        course_type,
+        semester_id,
+    )
+    .await
+    .map_err(Into::into)
 }
 
 #[tauri::command]

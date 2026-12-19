@@ -4,149 +4,9 @@ import { getGradesHistory, StudentHistoryData } from "@/lib/features";
 import { useOfflineData } from "@/hooks/use-offline-data";
 
 import { ErrorDisplay } from "@/components/error-display";
-import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
-  GraduationCap,
-  BookOpen,
-  Bookmark,
-  Award,
-  Search,
-  HelpCircle,
-  FileText
-} from "lucide-react";
+import { EmptyRecords, RecordSearch, RecordsSkeleton } from "@/components/AcademicRecords";
+import { Award, BookOpen, Bookmark } from "lucide-react";
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
-function formatCourseType(type: string) {
-  const clean = type.trim().toUpperCase();
-  return (
-    <span className="text-xs tracking-wide font-semibold text-muted-foreground">
-      {clean}
-    </span>
-  );
-}
-
-function formatGrade(grade: string) {
-  const clean = grade.trim().toUpperCase();
-  let colorClass = "text-foreground";
-  if (clean === "S" || clean === "A") colorClass = "text-primary font-extrabold";
-  else if (clean === "E" || clean === "F") colorClass = "text-destructive font-extrabold";
-
-  return (
-    <span className={`text-sm tracking-wide ${colorClass}`}>
-      {clean}
-    </span>
-  );
-}
-
-function formatDistribution(dist: string) {
-  const clean = dist.trim().toUpperCase();
-  return (
-    <span className="text-xs font-semibold text-muted-foreground tracking-wide">
-      {clean}
-    </span>
-  );
-}
-
-
-function Sk({ className = "" }: { className?: string }) {
-  return <div className={`animate-pulse rounded-md bg-muted/65 ${className}`} />;
-}
-
-// ─── Loader Skeleton Layout ───────────────────────────────────────────────────
-function GradesSkeleton() {
-  return (
-    <div className="w-full space-y-6">
-      {/* Header skeleton */}
-      <div className="flex justify-between pb-4 border-b border-border/20">
-        <div className="space-y-2">
-          <Sk className="h-7 w-36" />
-          <Sk className="h-3 w-52" />
-        </div>
-      </div>
-
-      {/* Cards skeleton */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {[...Array(3)].map((_, i) => (
-          <div key={i} className="flex flex-col justify-between bg-card/40 border border-border/30 rounded-lg p-5 min-h-[104px]">
-            <div className="flex items-center justify-between w-full">
-              <Sk className="h-3 w-16" />
-              <Sk className="h-4 w-4 rounded-md" />
-            </div>
-            <Sk className="h-7 w-12 mt-3" />
-          </div>
-        ))}
-      </div>
-
-      {/* Grades summary skeleton */}
-      <div className="p-4 rounded-lg bg-muted/20 border border-border/10 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div className="space-y-1.5">
-          <Sk className="h-3.5 w-28" />
-          <Sk className="h-2.5 w-52" />
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {[...Array(9)].map((_, i) => (
-            <Sk key={i} className="h-7 w-14 rounded-md" />
-          ))}
-        </div>
-      </div>
-
-      {/* Search & filters skeleton */}
-      <div className="flex items-center justify-between pb-4 border-b border-border/20 pt-4">
-        <div className="space-y-2">
-          <Sk className="h-5 w-44" />
-          <Sk className="h-3 w-64" />
-        </div>
-        <div className="flex gap-3">
-          <Sk className="h-9 w-48 rounded-md" />
-          <Sk className="h-9 w-32 rounded-md" />
-        </div>
-      </div>
-
-      {/* Table skeleton */}
-      <div className="overflow-x-auto no-scrollbar pt-2">
-        <table className="w-full border-collapse text-left min-w-[900px]">
-          <thead>
-            <tr className="border-b border-border/30 text-xs font-black uppercase tracking-wider text-muted-foreground">
-              <th className="py-4 px-3 w-12">#</th>
-              <th className="py-4 px-3 w-28">Course Code</th>
-              <th className="py-4 px-3">Course Title</th>
-              <th className="py-4 px-3 w-28">Course Type</th>
-              <th className="py-4 px-3 w-20 text-center">Credits</th>
-              <th className="py-4 px-3 w-20 text-center">Grade</th>
-              <th className="py-4 px-3 w-28">Exam Month</th>
-              <th className="py-4 px-3 w-32">Result Declared</th>
-              <th className="py-4 px-3 w-36">Course Distribution</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border/10 text-sm font-semibold">
-            {[...Array(8)].map((_, i) => (
-              <tr key={i} className="animate-pulse border-b border-border/10">
-                <td className="py-4 px-3"><Sk className="h-4 w-6" /></td>
-                <td className="py-4 px-3"><Sk className="h-4 w-20" /></td>
-                <td className="py-4 px-3"><Sk className="h-4 w-64" /></td>
-                <td className="py-4 px-3"><Sk className="h-5 w-12 rounded" /></td>
-                <td className="py-4 px-3 text-center"><Sk className="h-4 w-8 mx-auto" /></td>
-                <td className="py-4 px-3 text-center"><Sk className="h-5 w-8 rounded-full mx-auto" /></td>
-                <td className="py-4 px-3"><Sk className="h-4 w-16" /></td>
-                <td className="py-4 px-3"><Sk className="h-4 w-24" /></td>
-                <td className="py-4 px-3"><Sk className="h-5 w-16 rounded" /></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  );
-}
-
-// ─── Main Page Component ──────────────────────────────────────────────────────
 export default function GradesPage() {
   const { isLoggedIn, loading: authLoading } = useAuth();
 
@@ -160,29 +20,21 @@ export default function GradesPage() {
     fetcher: getGradesHistory,
     enabled: isLoggedIn && !authLoading,
   });
-  
+
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedGradeFilter, setSelectedGradeFilter] = useState("ALL");
 
-  // Derived values
-  const totalSubjects = useMemo(() => data?.grades?.length ?? 0, [data]);
-  const totalCredits = useMemo(() => data?.cgpa?.creditsEarned ?? 0, [data]);
-  const cgpaVal = useMemo(() => data?.cgpa?.cgpa ?? 0, [data]);
+  const totalSubjects = data?.grades?.length ?? 0;
+  const totalCredits = data?.cgpa?.creditsEarned ?? "—";
+  const cgpaVal = data?.cgpa?.cgpa ?? "—";
 
-  // Grade distribution counts computed dynamically from grades list for accuracy
   const gradeCounts = useMemo(() => {
     const counts: Record<string, number> = {
-      S: 0, A: 0, B: 0, C: 0, D: 0, E: 0, F: 0, P: 0, N: 0
+      S: 0, A: 0, B: 0, C: 0, D: 0, E: 0, F: 0, P: 0, N: 0,
     };
-    if (data?.grades) {
-      data.grades.forEach((g) => {
-        const cleanGrade = g.grade.trim().toUpperCase();
-        if (cleanGrade in counts) {
-          counts[cleanGrade]++;
-        } else {
-          counts[cleanGrade] = (counts[cleanGrade] || 0) + 1;
-        }
-      });
+    for (const item of data?.grades ?? []) {
+      const grade = item.grade.trim().toUpperCase() || "—";
+      counts[grade] = (counts[grade] ?? 0) + 1;
     }
     return counts;
   }, [data]);
@@ -195,36 +47,32 @@ export default function GradesPage() {
         g.courseCode.toLowerCase().includes(searchQuery.toLowerCase()) ||
         g.courseTitle.toLowerCase().includes(searchQuery.toLowerCase());
       const matchesGrade =
-        selectedGradeFilter === "ALL" || g.grade.trim().toUpperCase() === selectedGradeFilter;
+        selectedGradeFilter === "ALL" || (g.grade.trim().toUpperCase() || "—") === selectedGradeFilter;
       return matchesSearch && matchesGrade;
     });
   }, [data, searchQuery, selectedGradeFilter]);
 
-  const shell = (children: React.ReactNode) => (
-    <>{children}</>
-  );
-
   if (authLoading || (loading && !data)) {
-    return shell(<GradesSkeleton />);
+    return <RecordsSkeleton page="grades" metrics={3} />;
   }
 
   if (error && !data) {
-    return shell(
+    return (
       <div className="flex h-full items-center justify-center">
         <ErrorDisplay message={error} onRetry={load} />
       </div>
     );
   }
 
-  return shell(
-    <div className="w-full space-y-6">
+  return (
+    <div className="desk-page records">
       {error && (
-        <div className="flex items-center justify-between p-3 bg-destructive/10 border border-destructive/20 text-destructive text-xs rounded-md gap-4">
+        <div className="flex items-center justify-between p-3 bg-destructive/10 border border-destructive/20 text-danger-text text-xs rounded-md gap-4">
           <div className="flex items-center gap-2 min-w-0">
             <span className="w-1.5 h-1.5 rounded-full bg-destructive animate-pulse shrink-0" />
             <span className="truncate">Sync failed: {error} (Viewing cached data)</span>
           </div>
-          <button 
+          <button
             onClick={load}
             className="text-xs uppercase font-bold tracking-wider hover:underline focus:outline-none shrink-0"
           >
@@ -232,173 +80,62 @@ export default function GradesPage() {
           </button>
         </div>
       )}
-      
-      {/* ── Header ─────────────────────────────────────────────────────────── */}
-      <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-border/20">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight text-foreground flex items-center gap-2">
-            <GraduationCap className="w-6 h-6 text-primary shrink-0" />
-            My Grades
-          </h1>
-          <p className="text-xs text-muted-foreground mt-0.5">Your complete academic records</p>
-        </div>
-      </header>
 
-      {/* ── Top Stats Cards ────────────────────────────────────────────────── */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        
-        {/* Total Subjects */}
-        <div className="flex flex-col justify-between bg-card/40 border border-border/30 rounded-lg p-5 shadow-[0_4px_12px_rgba(0,0,0,0.02)] hover:border-primary/10 transition-colors duration-200 min-h-[104px]">
-          <div className="flex items-center justify-between w-full">
-            <span className="text-xs font-extrabold uppercase tracking-widest text-muted-foreground">Total Subjects</span>
-            <BookOpen className="w-5 h-5 text-primary shrink-0" />
-          </div>
-          <div className="mt-3">
-            <span className="text-3xl font-black text-foreground leading-none block">{totalSubjects}</span>
-            <span className="text-[11px] font-bold text-muted-foreground/60 block mt-1.5 uppercase tracking-wider">Completed</span>
-          </div>
-        </div>
-
-        {/* Total Credits */}
-        <div className="flex flex-col justify-between bg-card/40 border border-border/30 rounded-lg p-5 shadow-[0_4px_12px_rgba(0,0,0,0.02)] hover:border-primary/10 transition-colors duration-200 min-h-[104px]">
-          <div className="flex items-center justify-between w-full">
-            <span className="text-xs font-extrabold uppercase tracking-widest text-muted-foreground">Total Credits</span>
-            <Bookmark className="w-5 h-5 text-primary shrink-0" />
-          </div>
-          <div className="mt-3">
-            <span className="text-3xl font-black text-foreground leading-none block">{totalCredits}</span>
-            <span className="text-[11px] font-bold text-muted-foreground/60 block mt-1.5 uppercase tracking-wider">Earned</span>
-          </div>
-        </div>
-
-        {/* CGPA */}
-        <div className="flex flex-col justify-between bg-card/40 border border-border/30 rounded-lg p-5 shadow-[0_4px_12px_rgba(0,0,0,0.02)] hover:border-primary/10 transition-colors duration-200 min-h-[104px]">
-          <div className="flex items-center justify-between w-full">
-            <span className="text-xs font-extrabold uppercase tracking-widest text-muted-foreground">CGPA</span>
-            <Award className="w-5 h-5 text-primary shrink-0" />
-          </div>
-          <div className="mt-3">
-            <span className="text-3xl font-black text-foreground leading-none block">{cgpaVal}</span>
-            <span className="text-[11px] font-bold text-muted-foreground/60 block mt-1.5 uppercase tracking-wider">Cumulative GPA</span>
-          </div>
-        </div>
-
-      </div>
-
-      {/* ── Grades Summary Breakdown ────────────────────────────────────────── */}
-      {data?.cgpa?.gradeDistribution && (
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 p-5 rounded-lg bg-muted/20 border border-border/10">
-          <div className="space-y-1">
-            <h3 className="text-xs font-black uppercase tracking-wider text-foreground flex items-center gap-1.5">
-              <HelpCircle className="w-3.5 h-3.5 text-primary" /> Grades Summary
-            </h3>
-            <p className="text-xs text-muted-foreground font-semibold">Cumulative distribution count across all semesters</p>
-          </div>
-          
-          <div className="flex flex-wrap gap-2">
-            {[
-              { label: "S", count: gradeCounts.S, color: "bg-primary/10 text-primary border border-primary/20" },
-              { label: "A", count: gradeCounts.A, color: "bg-primary/10 text-primary border border-primary/20" },
-              { label: "B", count: gradeCounts.B, color: "bg-muted text-muted-foreground border border-border/60" },
-              { label: "C", count: gradeCounts.C, color: "bg-muted text-muted-foreground border border-border/60" },
-              { label: "D", count: gradeCounts.D, color: "bg-muted text-muted-foreground border border-border/60" },
-              { label: "E", count: gradeCounts.E, color: "bg-destructive/10 text-destructive border border-destructive/20" },
-              { label: "F", count: gradeCounts.F, color: "bg-destructive/10 text-destructive border border-destructive/20" },
-              { label: "P", count: gradeCounts.P, color: "bg-muted text-muted-foreground border border-border/60" },
-              { label: "N", count: gradeCounts.N, color: "bg-muted text-muted-foreground border border-border/40" },
-            ].map(({ label, count, color }) => (
-              <div key={label} className={`flex items-center gap-2 px-3 py-1.5 rounded-md text-xs font-black leading-none ${color}`}>
-                <span>{label}</span>
-                <span className="opacity-30 font-normal">|</span>
-                <span>{count}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* ── Search & Filter Controls ───────────────────────────────────────── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-border/20 pt-2">
-        <div>
-          <h2 className="text-base font-bold text-foreground tracking-tight">Academic Grade History</h2>
-          <p className="text-xs text-muted-foreground mt-0.5">Chronological record of course assessments and completions</p>
-        </div>
-        <div className="flex items-center gap-3 flex-wrap sm:flex-nowrap w-full sm:w-auto">
-          {/* Search Input */}
-          <div className="relative w-full sm:w-48 md:w-64">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground/60" />
-            <Input
-              type="text"
-              placeholder="Search code or title..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-9 pr-3 w-full h-9 bg-muted/40 hover:bg-muted/60 focus:bg-background border-border/40 rounded-md text-xs focus-visible:ring-1 focus-visible:ring-primary/30"
-            />
-          </div>
-          
-          {/* Grade Filter Select */}
-          <Select value={selectedGradeFilter} onValueChange={setSelectedGradeFilter}>
-            <SelectTrigger className="w-full sm:w-[130px] h-9 rounded-md bg-muted/40 hover:bg-muted/60 border-border/40 text-xs focus:ring-1 focus:ring-primary/30">
-              <SelectValue placeholder="All Grades" />
-            </SelectTrigger>
-            <SelectContent className="rounded-md border-border/40 bg-popover/95 backdrop-blur-md">
-              <SelectItem value="ALL" className="rounded-md">All Grades</SelectItem>
-              {["S", "A", "B", "C", "D", "E", "F", "P", "N"].map((g) => (
-                <SelectItem key={g} value={g} className="rounded-md">
-                  Grade {g}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+      <div className="record-toolbar">
+        <h1>My Grades</h1>
+        <div className="record-tools">
+          <RecordSearch value={searchQuery} onChange={setSearchQuery} />
         </div>
       </div>
 
-      {/* ── Table: Grade History ───────────────────────────────────────────── */}
-      {filteredGrades.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-20 gap-3 text-center">
-          <FileText className="w-8 h-8 text-muted-foreground/20" />
-          <div>
-            <p className="text-sm font-bold text-foreground">No grades found</p>
-            <p className="text-xs text-muted-foreground mt-1">Try modifying your search or filter settings.</p>
-          </div>
+      <dl className="record-summary grades-summary" aria-label="Academic summary">
+        <div><dt><BookOpen />Subjects</dt><dd>{totalSubjects}</dd></div>
+        <div><dt><Bookmark />Credits earned</dt><dd>{totalCredits}</dd></div>
+        <div><dt><Award />CGPA</dt><dd>{cgpaVal}</dd></div>
+      </dl>
+
+      <div className="grade-filters" role="group" aria-label="Filter by grade">
+        {Object.entries({ ALL: totalSubjects, ...gradeCounts }).map(([grade, count]) => (
+          <button key={grade} aria-pressed={selectedGradeFilter === grade}
+            disabled={!count && grade !== "ALL"}
+            onClick={() => setSelectedGradeFilter(grade)}>
+            {grade === "ALL" ? "All" : grade} <span>{count}</span>
+          </button>
+        ))}
+      </div>
+
+      {filteredGrades.length ? (
+        <div className="record-grid" aria-label="Grade history" role="list">
+          {filteredGrades.map((item, index) => {
+            const grade = item.grade.trim().toUpperCase() || "—";
+            return (
+              <article className="record-card" role="listitem" key={`${item.courseCode}-${item.slNo ?? index}`}>
+                <div className="record-body">
+                  <div>
+                    <div className="record-code">
+                      #{item.slNo ?? index + 1} <strong>{item.courseCode}</strong>
+                      {item.courseType && <span>{item.courseType}</span>}
+                    </div>
+                    <h2>{item.courseTitle}</h2>
+                    <p>{item.courseDistribution}</p>
+                  </div>
+                  <div className="grade-badge" data-grade={grade}>
+                    <span className="sr-only">Grade </span>{grade}
+                  </div>
+                </div>
+                <dl className="record-details">
+                  <div><dt>Credits</dt><dd>{item.credits}</dd></div>
+                  <div><dt>Exam month</dt><dd>{item.examMonth || "—"}</dd></div>
+                  <div><dt>Result declared</dt><dd>{item.resultDeclared || "—"}</dd></div>
+                </dl>
+              </article>
+            );
+          })}
         </div>
       ) : (
-        <div className="overflow-x-auto no-scrollbar">
-          <table className="w-full border-collapse text-left min-w-[900px]">
-            <thead>
-              <tr className="border-b border-border/30 text-xs font-black uppercase tracking-wider text-muted-foreground">
-                <th className="py-4 px-3 w-12">#</th>
-                <th className="py-4 px-3 w-28">Course Code</th>
-                <th className="py-4 px-3">Course Title</th>
-                <th className="py-4 px-3 w-28">Course Type</th>
-                <th className="py-4 px-3 w-20 text-center">Credits</th>
-                <th className="py-4 px-3 w-20 text-center">Grade</th>
-                <th className="py-4 px-3 w-28">Exam Month</th>
-                <th className="py-4 px-3 w-32">Result Declared</th>
-                <th className="py-4 px-3 w-36">Course Distribution</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border/10 text-sm font-semibold text-muted-foreground/90">
-              {filteredGrades.map((item, idx) => (
-                <tr key={`${item.courseCode}-${idx}`} className="hover:bg-muted/15 transition-colors duration-150 border-b border-border/10">
-                  <td className="py-4 px-3 font-bold text-foreground/80">{item.slNo ?? idx + 1}</td>
-                  <td className="py-4 px-3 font-extrabold tracking-wider text-primary uppercase">{item.courseCode}</td>
-                  <td className="py-4 px-3 font-bold text-foreground leading-normal max-w-[200px] md:max-w-[350px] break-words" title={item.courseTitle}>
-                    {item.courseTitle}
-                  </td>
-                  <td className="py-4 px-3">{formatCourseType(item.courseType)}</td>
-                  <td className="py-4 px-3 text-center font-bold text-foreground">{item.credits}</td>
-                  <td className="py-4 px-3 text-center">{formatGrade(item.grade)}</td>
-                  <td className="py-4 px-3 text-xs font-bold">{item.examMonth}</td>
-                  <td className="py-4 px-3 text-xs font-bold">{item.resultDeclared || "-"}</td>
-                  <td className="py-4 px-3">{formatDistribution(item.courseDistribution)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <EmptyRecords label="No grade records yet." filtered={!!searchQuery || selectedGradeFilter !== "ALL"}
+          reset={() => { setSearchQuery(""); setSelectedGradeFilter("ALL"); }} />
       )}
-
     </div>
   );
 }

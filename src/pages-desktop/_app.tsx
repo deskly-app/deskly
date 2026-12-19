@@ -1,3 +1,5 @@
+import "@/dashboard.css";
+import "@/desktop.css";
 import { useEffect } from "react";
 import { Outlet } from "react-router-dom";
 import { ThemeProvider } from "@/components/theme-provider";
@@ -22,7 +24,7 @@ export default function App() {
   }, []);
 
   return (
-    <ThemeProvider defaultTheme="dark" storageKey="vite-ui-theme">
+    <ThemeProvider defaultTheme="cobalt" storageKey="deskly-desktop-theme">
       <NoInternetOverlay isOnline={isOnline} />
       <TitleBar />
       <div className="pt-8 h-screen w-full flex flex-col items-stretch overflow-hidden bg-background text-foreground">
@@ -35,5 +37,3 @@ export default function App() {
     </ThemeProvider>
   );
 }
-
-

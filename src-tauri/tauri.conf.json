@@ -15,7 +15,7 @@
         "title": "Deskly",
         "width": 1024,
         "height": 768,
-        "minWidth": 800,
+        "minWidth": 320,
         "minHeight": 600,
         "decorations": false,
         "zoomHotkeysEnabled": false

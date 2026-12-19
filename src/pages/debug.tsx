@@ -24,7 +24,7 @@ import {
   LogOut,
   User
 } from "lucide-react";
-import Loader from "@/components/Loader";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Select,
   SelectContent,
@@ -210,8 +210,11 @@ const COMMANDS: CommandMetadata[] = [
     description: "Fetches slot-wise and date-wise detailed attendance log for a specific class.",
     category: "Attendance",
     params: [
-      { name: "classId", label: "Class ID / Number", type: "text", placeholder: "e.g. VITC2021221001" },
-      { name: "slotName", label: "Slot Name", type: "text", placeholder: "e.g. A1+TA1" }
+      { name: "classId", label: "Class ID / Number", type: "text", placeholder: "e.g. CH2026270501989" },
+      { name: "slotName", label: "Slot Name", type: "text", placeholder: "e.g. L11+L12" },
+      { name: "courseId", label: "Course ID (optional)", type: "text", placeholder: "e.g. CH_BCSE301P_00100", optional: true },
+      { name: "courseType", label: "Course Type (optional)", type: "text", placeholder: "e.g. LO, ETH, ELA, TH", optional: true },
+      { name: "semesterId", label: "Semester Sub ID (optional)", type: "text", placeholder: "e.g. CH20262705", optional: true }
     ]
   },
 
@@ -349,6 +352,15 @@ const COMMANDS: CommandMetadata[] = [
     displayName: "Get Student Profile",
     description: "Fetches student personal, proctor, and hostel room information.",
     category: "Profile & Grades"
+  },
+  {
+    name: "profile_get_student_image",
+    displayName: "Get Student Profile Image",
+    description: "Fetches student photo from /vtop/users/image/?id=<regNo> as a base64 data URL.",
+    category: "Profile & Grades",
+    params: [
+      { name: "registerNumber", label: "Register Number (optional)", type: "text", placeholder: "Defaults to logged-in user", optional: true }
+    ]
   },
   {
     name: "grades_get_history",
@@ -564,22 +576,26 @@ export default function DashboardPage() {
 
   if (authLoading) {
     return (
-      <div className="fixed inset-0 z-50 bg-background flex items-center justify-center">
-        <Loader />
-      </div>
+      <main className="desk-standalone desk-debug">
+        <div className="mx-auto max-w-7xl px-4 py-8 md:px-6 md:py-12 space-y-6">
+          <Skeleton className="h-10 w-64" />
+          <Skeleton className="h-4 w-96" />
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 pt-4">
+            <Skeleton className="lg:col-span-5 h-96 rounded-xl" />
+            <Skeleton className="lg:col-span-7 h-96 rounded-xl" />
+          </div>
+        </div>
+      </main>
     );
   }
 
   return (
-    <main className="h-full w-full overflow-y-auto no-scrollbar bg-background text-foreground selection:bg-primary/20">
-      {/* Fullscreen Loader with premium glassmorphism background */}
-      {loading && (
-        <div className="fixed inset-0 z-50 bg-background/60 backdrop-blur-md flex items-center justify-center transition-all duration-300">
-          <Loader />
-        </div>
-      )}
+    <main className="desk-standalone desk-debug selection:bg-primary/20">
 
-      <div className="mx-auto max-w-7xl px-4 py-8 md:px-6 md:py-12 space-y-8">
+      <div className="desk-page">
+        <button className="self-start text-sm font-semibold" onClick={() => navigate(isLoggedIn ? "/dashboard" : "/")}>
+          ← {isLoggedIn ? "Dashboard" : "Sign in"}
+        </button>
         {/* Header */}
         <header className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between border-b border-border/40 pb-6">
           <div className="space-y-1">
@@ -587,7 +603,7 @@ export default function DashboardPage() {
               Deskly Debug Console
             </h1>
             <p className="text-sm text-muted-foreground max-w-2xl leading-relaxed">
-              Exposing all Tauri Rust backend commands for interactive front-end invocation, parameter testing, and keyring verification.
+              Run a backend command and inspect its response.
             </p>
           </div>
 
@@ -659,7 +675,7 @@ export default function DashboardPage() {
               {isLoggedIn && (
                 <button
                   onClick={handleLogout}
-                  className="flex items-center gap-2 px-3 py-1.5 rounded-md border border-destructive/20 hover:border-destructive/40 bg-destructive/5 hover:bg-destructive/10 text-destructive text-xs font-bold transition-all duration-200 cursor-pointer"
+                  className="flex items-center gap-2 px-3 py-1.5 rounded-md border border-destructive/20 hover:border-destructive/40 bg-destructive/5 hover:bg-destructive/10 text-danger-text text-xs font-bold transition-all duration-200 cursor-pointer"
                 >
                   <LogOut className="w-3.5 h-3.5" />
                   <span>Sign Out</span>
@@ -673,7 +689,7 @@ export default function DashboardPage() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           
           {/* Left Column: Command Browser (lg:col-span-5) */}
-          <section className="lg:col-span-5 space-y-6">
+          <section className="desk-sheet lg:col-span-5 space-y-6">
             
             {/* Search and Category filters */}
             <div className="space-y-4">
@@ -681,7 +697,7 @@ export default function DashboardPage() {
                 <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4.5 h-4.5 text-muted-foreground" />
                 <input
                   type="text"
-                  placeholder="Search 37 commands..."
+                  placeholder="Search commands…"
                   className="h-11 w-full rounded-lg border border-border/50 bg-accent/10 pl-10 pr-4 text-sm font-medium placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary transition-all duration-200"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
@@ -761,7 +777,7 @@ export default function DashboardPage() {
           </section>
 
           {/* Right Column: Execution Form & Results (lg:col-span-7) */}
-          <section className="lg:col-span-7 space-y-6">
+          <section className="desk-sheet lg:col-span-7 space-y-6">
             
             {/* Command Config / Input Form Card */}
             <div className="rounded-lg border border-border/40 bg-accent/5 p-6 space-y-6">
@@ -771,7 +787,7 @@ export default function DashboardPage() {
                     {selectedCommand.category}
                   </span>
                   <span className="text-xs text-muted-foreground">•</span>
-                  <code className="text-xs font-mono px-2 py-0.5 bg-accent/20 rounded border border-border/40 text-foreground/80">
+                  <code className="text-xs font-mono px-2 py-0.5 bg-accent/20 rounded border border-border/40 text-foreground">
                     {selectedCommand.name}
                   </code>
                 </div>
@@ -791,8 +807,8 @@ export default function DashboardPage() {
                     {selectedCommand.params.map((p) => (
                       <div key={p.name} className="space-y-1.5">
                         <label className="text-xs font-bold text-muted-foreground flex items-center justify-between">
-                          <span>{p.label} {p.optional && <span className="font-normal text-xs text-muted-foreground/60">(Optional)</span>}</span>
-                          <span className="font-mono text-xs text-muted-foreground/60">{p.name}</span>
+                          <span>{p.label} {p.optional && <span className="font-normal text-xs text-muted-foreground">(Optional)</span>}</span>
+                          <span className="font-mono text-xs text-muted-foreground">{p.name}</span>
                         </label>
                         
                         {p.type === "select" ? (
@@ -815,7 +831,7 @@ export default function DashboardPage() {
                           <input
                             type={p.type}
                             placeholder={p.placeholder}
-                            className="h-10 w-full rounded-md border border-border/50 bg-accent/10 px-3 text-sm focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary transition-all duration-200 placeholder:text-muted-foreground/50"
+                            className="h-10 w-full rounded-md border border-border/50 bg-accent/10 px-3 text-sm focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary transition-all duration-200 placeholder:text-muted-foreground"
                             value={paramValues[p.name] || ""}
                             onChange={(e) => setParamValues({ ...paramValues, [p.name]: e.target.value })}
                           />
@@ -859,7 +875,7 @@ export default function DashboardPage() {
                   <h3 className="text-base font-bold">Response Inspector</h3>
                   {lastResponse.command && (
                     <p className="text-xs text-muted-foreground">
-                      Last run: <span className="font-semibold text-foreground/80">{lastResponse.command}</span>
+                      Last run: <span className="font-semibold text-foreground">{lastResponse.command}</span>
                     </p>
                   )}
                 </div>
@@ -874,7 +890,7 @@ export default function DashboardPage() {
                       <span className={`text-xs uppercase tracking-wider font-extrabold px-2 py-1 rounded-full ${
                         lastResponse.status === "success"
                           ? "bg-chart-2/10 border border-chart-2/30 text-chart-2"
-                          : "bg-destructive/10 border border-destructive/30 text-destructive"
+                          : "bg-destructive/10 border border-destructive/30 text-danger-text"
                       }`}>
                         {lastResponse.status}
                       </span>
@@ -894,7 +910,7 @@ export default function DashboardPage() {
 
               {/* Code viewer screen */}
               <div className="relative">
-                <pre className="font-mono text-xs overflow-auto max-h-[360px] p-4 rounded-md border border-border/30 bg-accent/15 leading-relaxed whitespace-pre-wrap break-words text-foreground/90 select-text no-scrollbar">
+                <pre className="font-mono text-xs overflow-auto max-h-[360px] p-4 rounded-md border border-border/30 bg-accent/15 leading-relaxed whitespace-pre-wrap break-words text-foreground select-text no-scrollbar">
                   {prettyJson}
                 </pre>
               </div>

@@ -46,7 +46,7 @@ function classifyEvent(eventText: string): "holiday" | "exam" | "instructional" 
 function getEventDotClass(eventText: string): string {
   const type = classifyEvent(eventText);
   if (type === "holiday") return "bg-destructive";
-  if (type === "exam") return "bg-amber-500";
+  if (type === "exam") return "bg-warning";
   if (type === "instructional") return "bg-primary";
   return "bg-muted-foreground/40";
 }
@@ -59,9 +59,9 @@ function Sk({ className = "" }: { className?: string }) {
 
 function AcademicCalendarSkeleton() {
   return (
-    <div className="w-full space-y-6">
+    <div role="status" aria-label="Loading page" aria-busy="true" className="desk-loading w-full space-y-6">
       {/* Selector skeleton */}
-      <div className="flex justify-between items-center gap-4 border-b border-border/20 pb-4">
+      <div className="flex justify-between items-center gap-4 border-b border-border pb-4">
         <Sk className="h-10 w-48 rounded-md" />
         <Sk className="h-6 w-32 rounded-full" />
       </div>
@@ -69,16 +69,16 @@ function AcademicCalendarSkeleton() {
       {/* Calendar grid skeleton */}
       <div className="w-full space-y-4">
         <Sk className="h-6 w-40 rounded-full" />
-        <div className="grid grid-cols-7 border border-border/10 rounded-lg overflow-hidden bg-background">
+        <div className="grid grid-cols-7 border border-border rounded-lg overflow-hidden bg-background">
           {[...Array(7)].map((_, i) => (
-            <div key={i} className="py-3 border-b border-r border-border/10 flex justify-center">
+            <div key={i} className="py-3 border-b border-r border-border flex justify-center">
               <Sk className="h-3.5 w-12 rounded-full" />
             </div>
           ))}
           {[...Array(35)].map((_, i) => (
             <div
               key={i}
-              className="min-h-[90px] sm:min-h-[120px] md:min-h-[145px] p-3 border-b border-r border-border/10 flex flex-col justify-between"
+              className="min-h-16 sm:min-h-28 lg:min-h-36 p-3 border-b border-r border-border flex flex-col justify-between"
             >
               <Sk className="h-4 w-6 rounded-full" />
               <div className="space-y-1.5 mt-2 w-full">
@@ -128,6 +128,7 @@ export default function AcademicCalendarPage() {
     data: scheduleData,
     loading: viewLoading,
     error: viewError,
+    retry: retryMonth,
   } = useOfflineData<MonthlySchedule>({
     cacheKey: selectedOption ? `deskly::cache::calendar_view_${selectedOption.dateValue}` : "",
     fetcher: () => getAcademicCalendarView(selectedOption!.dateValue),
@@ -135,7 +136,7 @@ export default function AcademicCalendarPage() {
   });
 
   const schedule = scheduleData;
-  const loading = optionsLoading || viewLoading;
+  const loading = optionsLoading || (!!options?.length && (!selectedOption || viewLoading));
   const error = optionsError || viewError;
 
   // Selected cell details in side panel
@@ -193,12 +194,8 @@ export default function AcademicCalendarPage() {
   }, [schedule, selectedOption]);
 
 
-  const shell = (children: React.ReactNode) => (
-    <>{children}</>
-  );
-
   if (error && !options) {
-    return shell(
+    return (
       <div className="flex h-full items-center justify-center">
         <ErrorDisplay title="Calendar Unavailable" message={error} onRetry={fetchOptions} />
       </div>
@@ -207,10 +204,10 @@ export default function AcademicCalendarPage() {
 
   const isLoading = authLoading || loading;
 
-  return shell(
-    <div className="w-full space-y-6">
+  return (
+    <div className="desk-page">
       {/* ── Header ─────────────────────────────────────────────────────────── */}
-      <header className="pb-4 border-b border-border/20 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
+      <header className="pb-4 border-b border-border flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
         <div className="space-y-1">
           <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-foreground flex items-center gap-2">
             <CalendarIcon className="w-6 h-6 text-primary shrink-0" />
@@ -220,19 +217,20 @@ export default function AcademicCalendarPage() {
             Instructional working days, holidays, and semester exam schedule
           </p>
         </div>
-        {!isLoading && options && selectedOption && (
+        {options && selectedOption && (
           <div className="flex items-center gap-2">
             <Select
+              disabled={isLoading}
               value={selectedOption.dateValue}
               onValueChange={(val) => {
                 const opt = options.find((o) => o.dateValue === val);
-                if (opt) setSelectedOption(opt);
+                if (opt) { setSelectedCell(null); setSelectedOption(opt); }
               }}
             >
-              <SelectTrigger className="w-48 h-9 border border-border/20 bg-muted/10 text-xs sm:text-sm font-semibold rounded-md focus:outline-none">
+              <SelectTrigger className="w-48 h-9 border border-border bg-muted/10 text-xs sm:text-sm font-semibold rounded-md focus:outline-none">
                 <SelectValue placeholder="Select Month" />
               </SelectTrigger>
-              <SelectContent className="border border-border/10 bg-popover text-popover-foreground">
+              <SelectContent className="border border-border bg-popover text-popover-foreground">
                 {options.map((o) => (
                   <SelectItem key={o.dateValue} value={o.dateValue} className="text-xs sm:text-sm">
                     {o.label}
@@ -246,17 +244,21 @@ export default function AcademicCalendarPage() {
 
       {isLoading ? (
         <AcademicCalendarSkeleton />
+      ) : viewError ? (
+        <ErrorDisplay message={viewError} onRetry={retryMonth} />
+      ) : !options?.length || !schedule?.days.length ? (
+        <div className="desk-sheet">No calendar dates are available for this semester.</div>
       ) : (
-        <div className="w-full flex flex-col gap-4 min-h-0">
+        <div className="desk-sheet desk-month w-full flex flex-col gap-4 min-h-0">
           <h2 className="text-base sm:text-lg font-extrabold text-foreground flex items-center gap-2">
             {schedule?.month}
           </h2>
 
-          <div className="grid grid-cols-7 border-t border-l border-border/10 rounded-lg overflow-hidden bg-background shadow-sm shadow-border/5">
+          <div className="desk-month-grid grid grid-cols-7 border-t border-l border-border rounded-lg overflow-hidden bg-background shadow-sm shadow-border/5">
             {/* Weekday Names */}
             {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((day) => (
-              <div key={day} className="py-3 text-center border-b border-r border-border/10 bg-muted/5">
-                <span className="text-xs sm:text-xs font-black tracking-widest text-muted-foreground/60 uppercase">
+              <div key={day} className="py-3 text-center border-b border-r border-border bg-muted/5">
+                <span className="text-xs sm:text-xs font-black tracking-widest text-muted-foreground uppercase">
                   {day}
                 </span>
               </div>
@@ -282,7 +284,15 @@ export default function AcademicCalendarPage() {
                       setSelectedCell(cell);
                     }
                   }}
-                  className={`min-h-[65px] sm:min-h-[110px] md:min-h-[135px] lg:min-h-[145px] p-1.5 sm:p-2 flex flex-col justify-between border-b border-r border-border/10 cursor-pointer select-none transition-colors duration-150 relative group
+                  role={cell.isCurrentMonth ? "button" : undefined}
+                  tabIndex={cell.isCurrentMonth ? 0 : undefined}
+                  onKeyDown={event => {
+                    if (cell.isCurrentMonth && (event.key === "Enter" || event.key === " ")) {
+                      event.preventDefault();
+                      setSelectedCell(cell);
+                    }
+                  }}
+                  className={`p-1.5 sm:p-2 flex flex-col justify-between border-b border-r border-border cursor-pointer select-none transition-colors duration-150 relative group
                     ${cell.isCurrentMonth ? "bg-transparent hover:bg-muted/5" : "bg-muted/5 opacity-15 cursor-default pointer-events-none"}
                     ${isSelected ? "bg-primary/5 font-semibold" : ""}
                   `}
@@ -296,8 +306,8 @@ export default function AcademicCalendarPage() {
                             : isSelected
                               ? "text-primary font-bold"
                               : cell.isCurrentMonth
-                                ? "text-foreground/90"
-                                : "text-muted-foreground/30"
+                                ? "text-foreground"
+                                : "text-muted-foreground"
                         }
                       `}
                     >
@@ -313,8 +323,8 @@ export default function AcademicCalendarPage() {
                         {cell.content.slice(0, 3).map((event, eventIdx) => {
                           const type = classifyEvent(event);
                           let badgeStyle = "bg-muted text-muted-foreground border-transparent";
-                          if (type === "holiday") badgeStyle = "bg-destructive/10 text-destructive border-destructive/20";
-                          if (type === "exam") badgeStyle = "bg-amber-500/10 text-amber-500 border-amber-500/20";
+                          if (type === "holiday") badgeStyle = "bg-destructive/10 text-danger-text border-destructive/20";
+                          if (type === "exam") badgeStyle = "bg-warning/10 text-warning border-warning/20";
                           if (type === "instructional") badgeStyle = "bg-primary/10 text-primary border-primary/20";
 
                           return (
@@ -328,7 +338,7 @@ export default function AcademicCalendarPage() {
                           );
                         })}
                         {cell.content.length > 3 && (
-                          <span className="text-xs font-bold text-muted-foreground/60 pl-1">
+                          <span className="text-xs font-bold text-muted-foreground pl-1">
                             +{cell.content.length - 3} more
                           </span>
                         )}
@@ -344,7 +354,7 @@ export default function AcademicCalendarPage() {
                           />
                         ))}
                         {cell.content.length > 3 && (
-                          <span className="text-[7px] font-bold text-muted-foreground/60 leading-none">
+                          <span className="text-[7px] font-bold text-muted-foreground leading-none">
                             +{cell.content.length - 3}
                           </span>
                         )}
@@ -368,14 +378,14 @@ export default function AcademicCalendarPage() {
                   onClick={() => setSelectedCell(null)}
                   className="absolute inset-0 bg-background/60 backdrop-blur-sm"
                 />
-                
+
                 {/* Modal Content */}
                 <motion.div
                   initial={{ opacity: 0, scale: 0.95, y: 10 }}
                   animate={{ opacity: 1, scale: 1, y: 0 }}
                   exit={{ opacity: 0, scale: 0.95, y: 10 }}
                   transition={{ duration: 0.15, ease: "easeOut" }}
-                  className="relative w-full max-w-md bg-card border border-border/10 rounded-lg shadow-xl p-6 overflow-hidden z-10"
+                  className="relative w-full max-w-md bg-card border border-border rounded-lg shadow-xl p-6 overflow-hidden z-10"
                 >
                   <button
                     onClick={() => setSelectedCell(null)}
@@ -383,10 +393,10 @@ export default function AcademicCalendarPage() {
                   >
                     <X className="w-4 h-4" />
                   </button>
-                  
+
                   <div className="space-y-4">
-                    <div className="space-y-1 pr-6 border-b border-border/10 pb-3">
-                      <p className="text-xs font-black uppercase tracking-widest text-muted-foreground/60">
+                    <div className="space-y-1 pr-6 border-b border-border pb-3">
+                      <p className="text-xs font-black uppercase tracking-widest text-muted-foreground">
                         Day Schedule Details
                       </p>
                       <h3 className="text-base sm:text-lg font-bold text-foreground">
@@ -397,22 +407,22 @@ export default function AcademicCalendarPage() {
 
                     {selectedCell.content.length === 0 ? (
                       <div className="flex flex-col items-center justify-center py-10 text-center gap-2 text-muted-foreground">
-                        <Info className="w-8 h-8 text-muted-foreground/20" />
+                        <Info className="w-8 h-8 text-muted-foreground" />
                         <p className="text-xs font-medium">No events scheduled for this day</p>
                       </div>
                     ) : (
-                      <div className="space-y-3 max-h-[300px] overflow-y-auto no-scrollbar">
+                      <div className="space-y-3 max-h-72 overflow-y-auto no-scrollbar">
                         {selectedCell.content.map((event, idx) => {
                           const type = classifyEvent(event);
                           let badgeStyle = "bg-muted text-muted-foreground";
-                          if (type === "holiday") badgeStyle = "bg-destructive/10 text-destructive border-destructive/20";
-                          if (type === "exam") badgeStyle = "bg-amber-500/10 text-amber-500 border-amber-500/20";
+                          if (type === "holiday") badgeStyle = "bg-destructive/10 text-danger-text border-destructive/20";
+                          if (type === "exam") badgeStyle = "bg-warning/10 text-warning border-warning/20";
                           if (type === "instructional") badgeStyle = "bg-primary/10 text-primary border-primary/20";
 
                           return (
                             <div
                               key={idx}
-                              className="p-3 rounded-md border border-border/10 bg-muted/5 space-y-1.5"
+                              className="p-3 rounded-md border border-border bg-muted/5 space-y-1.5"
                             >
                               <span
                                 className={`inline-block px-2 py-0.5 border rounded text-xs font-extrabold uppercase tracking-wider leading-none ${badgeStyle}`}

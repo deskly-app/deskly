@@ -36,7 +36,7 @@ function renderPhoto(photoUrl: string, name: string, maxWClass = "max-w-[12rem]"
   const src = photoUrl ? getSrcFromPhoto(photoUrl) : "";
   if (src) {
     return (
-      <div className={`relative ${maxWClass} shrink-0 overflow-hidden rounded-xl border border-border/20 bg-muted/10 flex items-center justify-center p-1`}>
+      <div className={`relative ${maxWClass} shrink-0 overflow-hidden rounded-xl border border-border bg-muted/10 flex items-center justify-center p-1`}>
         <img
           src={src}
           alt={name}
@@ -45,7 +45,7 @@ function renderPhoto(photoUrl: string, name: string, maxWClass = "max-w-[12rem]"
       </div>
     );
   }
-  
+
   // Fallback if no photo is available:
   const initials = name
     ? name
@@ -57,7 +57,7 @@ function renderPhoto(photoUrl: string, name: string, maxWClass = "max-w-[12rem]"
     : "?";
 
   return (
-    <div className="w-40 h-48 rounded-xl shrink-0 overflow-hidden bg-primary/10 flex items-center justify-center text-primary border border-border/20">
+    <div className="w-40 h-48 rounded-xl shrink-0 overflow-hidden bg-primary/10 flex items-center justify-center text-primary border border-border">
       <span className="text-xl font-bold tracking-wider">{initials}</span>
     </div>
   );
@@ -65,14 +65,14 @@ function renderPhoto(photoUrl: string, name: string, maxWClass = "max-w-[12rem]"
 
 function renderDetailField(icon: React.ReactNode, label: string, value: string | null | undefined, className = "") {
   return (
-    <div className={`flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-4 py-3 border-b border-border/10 group hover:border-primary/25 transition-colors min-w-0 ${className}`}>
+    <div className={`flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-4 py-3 border-b border-border group hover:border-primary/25 transition-colors min-w-0 ${className}`}>
       <div className="flex items-center gap-3 min-w-0">
-        <div className="w-8 h-8 rounded-full bg-primary/5 flex items-center justify-center text-muted-foreground/70 group-hover:bg-primary/10 group-hover:text-primary transition-all shrink-0">
+        <div className="w-8 h-8 rounded-full bg-primary/5 flex items-center justify-center text-muted-foreground group-hover:bg-primary/10 group-hover:text-primary transition-all shrink-0">
           {icon}
         </div>
-        <span className="text-xs font-bold text-muted-foreground/60 uppercase tracking-wider">{label}</span>
+        <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">{label}</span>
       </div>
-      <span className="text-xs sm:text-sm font-bold text-foreground/90 break-words text-left sm:text-right sm:pl-4 pl-11">{value || "N/A"}</span>
+      <span className="text-xs sm:text-sm font-bold text-foreground break-words text-left sm:text-right sm:pl-4 pl-11">{value || "N/A"}</span>
     </div>
   );
 }
@@ -85,9 +85,9 @@ function Sk({ className = "" }: { className?: string }) {
 
 function ProfileSkeleton() {
   return (
-    <div className="w-full space-y-12 animate-pulse">
+    <div role="status" aria-label="Loading page" aria-busy="true" className="desk-loading w-full space-y-12 animate-pulse">
       {/* Header skeleton */}
-      <div className="pb-4 border-b border-border/20 flex items-center gap-4">
+      <div className="pb-4 border-b border-border flex items-center gap-4">
         <Sk className="w-8 h-8 rounded-full" />
         <div className="space-y-2">
           <Sk className="h-6 w-36 rounded-full" />
@@ -101,13 +101,13 @@ function ProfileSkeleton() {
         <div className="flex flex-col xl:flex-row gap-8 xl:gap-12 items-start w-full">
           <Sk className="w-52 h-72 rounded-xl shrink-0" />
           <div className="flex-1 w-full space-y-6">
-            <div className="border-b border-border/10 pb-4 space-y-2">
+            <div className="border-b border-border pb-4 space-y-2">
               <Sk className="h-2.5 w-16 rounded-full" />
               <Sk className="h-8 w-64 rounded-full" />
             </div>
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-x-12 gap-y-2 w-full">
               {[...Array(6)].map((_, i) => (
-                <div key={i} className="flex items-center justify-between py-3 border-b border-border/10">
+                <div key={i} className="flex items-center justify-between py-3 border-b border-border">
                   <div className="flex items-center gap-3">
                     <Sk className="w-8 h-8 rounded-full shrink-0" />
                     <Sk className="h-3 w-20 rounded-full" />
@@ -116,7 +116,7 @@ function ProfileSkeleton() {
                 </div>
               ))}
               {[...Array(2)].map((_, i) => (
-                <div key={i} className="flex items-center justify-between py-3 border-b border-border/10 xl:col-span-2">
+                <div key={i} className="flex items-center justify-between py-3 border-b border-border xl:col-span-2">
                   <div className="flex items-center gap-3">
                     <Sk className="w-8 h-8 rounded-full shrink-0" />
                     <Sk className="h-3 w-24 rounded-full" />
@@ -130,18 +130,18 @@ function ProfileSkeleton() {
       </div>
 
       {/* Proctor Section skeleton */}
-      <div className="space-y-6 pt-4 border-t border-border/10">
+      <div className="space-y-6 pt-4 border-t border-border">
         <Sk className="h-5 w-36 rounded-full" />
         <div className="flex flex-col xl:flex-row gap-8 xl:gap-12 items-start w-full">
           <Sk className="w-44 h-60 rounded-xl shrink-0" />
           <div className="flex-1 w-full space-y-6">
-            <div className="border-b border-border/10 pb-4 space-y-2">
+            <div className="border-b border-border pb-4 space-y-2">
               <Sk className="h-2.5 w-16 rounded-full" />
               <Sk className="h-7 w-48 rounded-full" />
             </div>
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-x-12 gap-y-2 w-full">
               {[...Array(5)].map((_, i) => (
-                <div key={i} className="flex items-center justify-between py-3 border-b border-border/10">
+                <div key={i} className="flex items-center justify-between py-3 border-b border-border">
                   <div className="flex items-center gap-3">
                     <Sk className="w-8 h-8 rounded-full shrink-0" />
                     <Sk className="h-3 w-20 rounded-full" />
@@ -149,7 +149,7 @@ function ProfileSkeleton() {
                   <Sk className="h-4 w-32 rounded-full" />
                 </div>
               ))}
-              <div className="flex items-center justify-between py-3 border-b border-border/10 xl:col-span-2">
+              <div className="flex items-center justify-between py-3 border-b border-border xl:col-span-2">
                 <div className="flex items-center gap-3">
                   <Sk className="w-8 h-8 rounded-full shrink-0" />
                   <Sk className="h-3 w-24 rounded-full" />
@@ -162,11 +162,11 @@ function ProfileSkeleton() {
       </div>
 
       {/* Residence Section skeleton */}
-      <div className="space-y-6 pt-4 border-t border-border/10">
+      <div className="space-y-6 pt-4 border-t border-border">
         <Sk className="h-5 w-36 rounded-full" />
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-x-12 gap-y-2 w-full">
           {[...Array(4)].map((_, i) => (
-            <div key={i} className="flex items-center justify-between py-3 border-b border-border/10">
+            <div key={i} className="flex items-center justify-between py-3 border-b border-border">
               <div className="flex items-center gap-3">
                 <Sk className="w-8 h-8 rounded-full shrink-0" />
                 <Sk className="h-3 w-24 rounded-full" />
@@ -194,16 +194,12 @@ export default function StudentProfilePage() {
     fetcher: getStudentProfile,
   });
 
-  const shell = (children: React.ReactNode) => (
-    <>{children}</>
-  );
-
   if (authLoading || loading) {
-    return shell(<ProfileSkeleton />);
+    return <ProfileSkeleton />;
   }
 
   if (error || !profile) {
-    return shell(
+    return (
       <div className="flex h-full items-center justify-center">
         <ErrorDisplay message={error ?? "No profile data loaded."} onRetry={fetchProfile} />
       </div>
@@ -212,10 +208,10 @@ export default function StudentProfilePage() {
 
   const { student, proctor, hostel } = profile;
 
-  return shell(
-    <div className="w-full space-y-12">
+  return (
+    <div className="desk-page">
       {/* ── Header ─────────────────────────────────────────────────────────── */}
-      <header className="pb-4 border-b border-border/20 flex flex-col md:flex-row md:items-center md:justify-between gap-4 print:hidden">
+      <header className="pb-4 border-b border-border flex flex-col md:flex-row md:items-center md:justify-between gap-4 print:hidden">
         <div className="space-y-1">
           <h1 className="text-xl font-bold tracking-tight bg-gradient-to-r from-foreground via-foreground/95 to-muted-foreground bg-clip-text text-transparent">
             My Profile
@@ -227,18 +223,18 @@ export default function StudentProfilePage() {
       </header>
 
       {/* ── Section 1: Student Personal & Academic Details ───────────────── */}
-      <section className="space-y-6">
-        <h3 className="text-sm font-bold text-foreground uppercase tracking-wider border-b border-border/10 pb-2">
+      <section className="desk-sheet desk-person space-y-6">
+        <h3 className="text-sm font-bold text-foreground uppercase tracking-wider border-b border-border pb-2">
           Student Information
         </h3>
-        <div className="flex flex-col xl:flex-row gap-8 xl:gap-12 items-center xl:items-start w-full">
+        <div className="flex flex-col md:flex-row gap-6 items-center md:items-start w-full">
           {/* Photo */}
           {renderPhoto(student.photoUrl, student.name, "w-52 max-w-full shrink-0", "max-h-[20rem]")}
-          
+
           {/* Details block */}
           <div className="flex-1 w-full space-y-6">
-            <div className="border-b border-border/10 pb-4">
-              <p className="text-xs font-bold text-muted-foreground/60 uppercase tracking-wider">Full Name</p>
+            <div className="border-b border-border pb-4">
+              <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Full Name</p>
               <h2 className="text-2xl font-bold tracking-tight text-foreground">{student.name}</h2>
             </div>
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-x-12 gap-y-1 w-full">
@@ -257,18 +253,18 @@ export default function StudentProfilePage() {
 
       {/* ── Section 2: Proctor Details ───────────────────────────────────── */}
       {proctor && (
-        <section className="space-y-6 pt-4 border-t border-border/10">
-          <h3 className="text-sm font-bold text-foreground uppercase tracking-wider border-b border-border/10 pb-2">
+        <section className="desk-sheet desk-person space-y-6 pt-4 border-t border-border">
+          <h3 className="text-sm font-bold text-foreground uppercase tracking-wider border-b border-border pb-2">
             Proctor Details
           </h3>
-          <div className="flex flex-col xl:flex-row gap-8 xl:gap-12 items-center xl:items-start w-full">
+          <div className="flex flex-col md:flex-row gap-6 items-center md:items-start w-full">
             {/* Photo */}
             {renderPhoto(proctor.photoUrl, proctor.name, "w-44 max-w-full shrink-0", "max-h-[16rem]")}
-            
+
             {/* Details block */}
             <div className="flex-1 w-full space-y-6">
-              <div className="border-b border-border/10 pb-4">
-                <p className="text-xs font-bold text-muted-foreground/60 uppercase tracking-wider">Proctor Name</p>
+              <div className="border-b border-border pb-4">
+                <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Proctor Name</p>
                 <h2 className="text-xl font-bold tracking-tight text-foreground">{proctor.name}</h2>
               </div>
               <div className="grid grid-cols-1 xl:grid-cols-2 gap-x-12 gap-y-1 w-full">
@@ -286,8 +282,8 @@ export default function StudentProfilePage() {
 
       {/* ── Section 3: Hostel / Residence Details ─────────────────────────── */}
       {hostel && (
-        <section className="space-y-6 pt-4 border-t border-border/10">
-          <h3 className="text-sm font-bold text-foreground uppercase tracking-wider border-b border-border/10 pb-2">
+        <section className="desk-sheet desk-person space-y-6 pt-4 border-t border-border">
+          <h3 className="text-sm font-bold text-foreground uppercase tracking-wider border-b border-border pb-2">
             Hostel Details
           </h3>
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-x-12 gap-y-1 w-full">

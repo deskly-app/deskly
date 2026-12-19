@@ -32,8 +32,8 @@ import {
 
 function CoursesDetailSkeleton() {
   return (
-    <div className="w-full space-y-6">
-      <div className="flex items-center gap-3 pb-6 border-b border-border/40">
+    <div role="status" aria-label="Loading page" aria-busy="true" className="desk-loading w-full space-y-6">
+      <div className="flex items-center gap-3 pb-6 border-b border-border">
         <div className="animate-pulse rounded-md bg-muted/65 h-8 w-8" />
         <div className="space-y-2">
           <div className="animate-pulse rounded-md bg-muted/65 h-6 w-32" />
@@ -68,7 +68,7 @@ function CoursesDetailSkeleton() {
 
 function renderCourseTypeBadge(type: string) {
   return (
-    <span className="inline-flex items-center justify-center px-2.5 py-0.5 rounded-md text-xs font-medium bg-muted/60 text-muted-foreground border border-border/20">
+    <span className="inline-flex items-center justify-center px-2.5 py-0.5 rounded-md text-xs font-medium bg-muted/60 text-muted-foreground border border-border">
       {type}
     </span>
   );
@@ -200,28 +200,24 @@ export default function CategoryCoursesPage() {
     }
   }
 
-  const shell = (children: React.ReactNode) => (
-    <>{children}</>
-  );
-
   const isLoading = authLoading || loading;
 
   if (isLoading && courses.length === 0) {
-    return shell(<CoursesDetailSkeleton />);
+    return <CoursesDetailSkeleton />;
   }
 
   if (error) {
-    return shell(
+    return (
       <div className="flex h-full items-center justify-center">
         <ErrorDisplay message={error} onRetry={load} />
       </div>
     );
   }
 
-  return shell(
-    <div className="w-full space-y-6 pb-8">
+  return (
+    <div className="desk-page">
       {/* ── Header with Back Navigation & Course Count ──────────────────────── */}
-      <header className="pb-4 border-b border-border/20 flex flex-col gap-3">
+      <header className="pb-4 border-b border-border flex flex-col gap-3">
         <button
           onClick={() => navigate("/dashboard/curriculum")}
           className="flex items-center gap-2 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors w-fit cursor-pointer group"
@@ -232,7 +228,7 @@ export default function CategoryCoursesPage() {
         <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
           <div className="min-w-0 space-y-1">
             <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground flex items-center gap-2 flex-wrap">
-              <span className="text-xs font-semibold font-mono tracking-wider text-foreground uppercase bg-muted/60 border border-border/30 px-2.5 py-1 rounded-md leading-none">
+              <span className="text-xs font-semibold font-mono tracking-wider text-foreground uppercase bg-muted/60 border border-border px-2.5 py-1 rounded-md leading-none">
                 {categoryId}
               </span>
               <span>Course Directory</span>
@@ -242,7 +238,7 @@ export default function CategoryCoursesPage() {
             </p>
           </div>
           {!isLoading && courses.length > 0 && (
-            <span className="text-xs font-medium text-muted-foreground bg-muted/40 border border-border/20 px-3 py-1 rounded-full shrink-0">
+            <span className="text-xs font-medium text-muted-foreground bg-muted/40 border border-border px-3 py-1 rounded-full shrink-0">
               <strong className="text-foreground font-semibold">{filtered.length}</strong> of {courses.length} courses
             </span>
           )}
@@ -250,20 +246,20 @@ export default function CategoryCoursesPage() {
       </header>
 
       {/* ── Search Bar ──────────────────────────────────────────────────────── */}
-      <div className="relative">
-        <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground/50 pointer-events-none" />
+      <div className="desk-search relative">
+        <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
         <input
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           disabled={isLoading}
           placeholder="Search course title, code, or type…"
-          className="w-full h-10 pl-10 pr-10 rounded-lg border border-border/20 bg-muted/10 text-sm placeholder:text-muted-foreground/40 focus:outline-none focus:ring-1 focus:ring-primary/30 focus:border-primary/30 transition-all disabled:opacity-50 text-foreground"
+          className="w-full h-10 pl-10 pr-10 rounded-lg border border-border bg-muted/10 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary/30 focus:border-primary/30 transition-all disabled:opacity-50 text-foreground"
         />
         {query && (
           <button
             onClick={() => setQuery("")}
-            className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground/50 hover:text-foreground transition-colors cursor-pointer p-0.5 rounded-md hover:bg-muted/20"
+            className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors cursor-pointer p-0.5 rounded-md hover:bg-muted/20"
           >
             <X className="w-4 h-4" />
           </button>
@@ -272,8 +268,8 @@ export default function CategoryCoursesPage() {
 
       {/* ── Courses List Container ───────────────────────────────────────────── */}
       {filtered.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-16 px-4 gap-3 text-center rounded-xl border border-dashed border-border/40 bg-muted/5">
-          <div className="p-3 rounded-full bg-muted/20 text-muted-foreground/40">
+        <div className="flex flex-col items-center justify-center py-16 px-4 gap-3 text-center rounded-xl border border-dashed border-border bg-muted/5">
+          <div className="p-3 rounded-full bg-muted/20 text-muted-foreground">
             <BookOpen className="w-8 h-8" />
           </div>
           <p className="text-sm font-semibold text-foreground">No courses matching "{query}"</p>
@@ -288,9 +284,9 @@ export default function CategoryCoursesPage() {
           </button>
         </div>
       ) : (
-        <div className="flex flex-col gap-2 min-w-0">
+        <div className="desk-sheet flex flex-col gap-2 min-w-0">
           {/* Table Header on Desktop */}
-          <div className="hidden lg:flex items-center justify-between px-4 py-2.5 text-xs font-semibold text-muted-foreground/70 uppercase tracking-wider border-b border-border/15">
+          <div className="hidden lg:flex items-center justify-between px-4 py-2.5 text-xs font-semibold text-muted-foreground uppercase tracking-wider border-b border-border">
             <div className="flex-1 min-w-0">Course Information</div>
             <div className="flex items-center gap-8 shrink-0">
               <span className="w-36 text-left">Type</span>
@@ -300,7 +296,7 @@ export default function CategoryCoursesPage() {
           </div>
 
           {/* Course Items List */}
-          <div className="divide-y divide-border/10 border-t lg:border-t-0 border-border/10">
+          <div className="divide-y divide-border/10 border-t lg:border-t-0 border-border">
             {filtered.map((course) => {
               const courseState = activeCourseState[course.code];
               const result = downloadResult[course.code];
@@ -313,7 +309,7 @@ export default function CategoryCoursesPage() {
                   {/* Left Section: Code + Title */}
                   <div className="flex-1 min-w-0 pr-2 space-y-1.5">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-xs font-semibold font-mono tracking-wider text-muted-foreground bg-muted/60 border border-border/30 px-2 py-0.5 rounded-md leading-none shrink-0">
+                      <span className="text-xs font-semibold font-mono tracking-wider text-muted-foreground bg-muted/60 border border-border px-2 py-0.5 rounded-md leading-none shrink-0">
                         {course.code}
                       </span>
                     </div>
@@ -323,7 +319,7 @@ export default function CategoryCoursesPage() {
                   </div>
 
                   {/* Right Section: Type, Credits & Action Button */}
-                  <div className="flex flex-wrap items-center justify-between lg:justify-end gap-3 lg:gap-8 shrink-0 min-w-0 pt-2 lg:pt-0 border-t border-border/10 lg:border-t-0">
+                  <div className="flex flex-wrap items-center justify-between lg:justify-end gap-3 lg:gap-8 shrink-0 min-w-0 pt-2 lg:pt-0 border-t border-border lg:border-t-0">
                     {/* Course Type */}
                     <div className="flex items-center justify-start lg:w-36 min-w-0 shrink-0">
                       {renderCourseTypeBadge(course.courseType)}
@@ -331,7 +327,7 @@ export default function CategoryCoursesPage() {
 
                     {/* Credits */}
                     <div className="flex items-center justify-start lg:justify-center lg:w-20 shrink-0">
-                      <span className="inline-flex items-center gap-1 text-xs font-medium font-mono text-foreground bg-muted/40 border border-border/30 px-2.5 py-1 rounded-full shrink-0">
+                      <span className="inline-flex items-center gap-1 text-xs font-medium font-mono text-foreground bg-muted/40 border border-border px-2.5 py-1 rounded-full shrink-0">
                         <span className="font-bold text-foreground">{course.credits}</span> Cr
                       </span>
                     </div>
@@ -343,7 +339,7 @@ export default function CategoryCoursesPage() {
                         size="sm"
                         disabled={isAnyBusy}
                         onClick={() => handleDownloadSyllabus(course.code)}
-                        className="w-[115px] h-8.5 rounded-lg text-xs font-medium flex items-center justify-center gap-1.5 transition-all duration-200"
+                        className="w-28 h-8.5 rounded-lg text-xs font-medium flex items-center justify-center gap-1.5 transition-all duration-200"
                       >
                         {courseState === "picking" ? (
                           <>
@@ -357,8 +353,8 @@ export default function CategoryCoursesPage() {
                           </>
                         ) : result?.success ? (
                           <>
-                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                            <span className="text-emerald-600 dark:text-emerald-400 font-semibold">Saved</span>
+                            <CheckCircle2 className="w-3.5 h-3.5 text-success shrink-0" />
+                            <span className="text-success font-semibold">Saved</span>
                           </>
                         ) : result && !result.success ? (
                           <>

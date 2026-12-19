@@ -69,8 +69,6 @@ interface AttendanceRecord {
   slot: string;
   faculty: AttendanceFaculty;
   attendanceType: string;
-  registrationDate: string;
-  attendanceDate: string;
   attendedClasses: number;
   totalClasses: number;
   attendancePercentage: number;

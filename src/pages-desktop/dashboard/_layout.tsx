@@ -1,28 +1,38 @@
-import { useEffect } from "react";
-import { Outlet, useNavigate } from "react-router-dom";
-import DashboardSidebar from "@/components/DashBoardSideBar";
+import { useEffect, useState } from "react";
+import { Outlet, useLocation, useMatch, useNavigate } from "react-router-dom";
+import DesktopHeader from "@/components/DesktopHeader";
+import { DesktopSkeleton } from "@/components/DesktopSkeleton";
+import { useToday } from "@/components/DashboardCalendar";
 import { useAuth } from "@/hooks/useAuth";
 
 export default function DashboardLayout() {
   const { isLoggedIn, loading } = useAuth();
+  const home = useMatch("/dashboard");
+  const { pathname } = useLocation();
   const navigate = useNavigate();
+  const today = useToday();
+  const [avatar, setAvatar] = useState<string | null>(() => {
+    try {
+      const cache = JSON.parse(localStorage.getItem("deskly::cache::dashboard") || "null");
+      return cache?.profileImageUrl || cache?.profile?.student?.photoUrl || null;
+    } catch { return null; }
+  });
 
   useEffect(() => {
-    if (!loading && !isLoggedIn) {
-      navigate("/");
-    }
+    if (!loading && !isLoggedIn) navigate("/", { replace: true });
   }, [isLoggedIn, loading, navigate]);
 
   if (loading || !isLoggedIn) {
-    return null;
+    return <main className="desk-home"><DesktopSkeleton className="desk-sheet" label="Opening dashboard" /></main>;
   }
 
   return (
-    <div className="flex h-full w-full overflow-hidden bg-background text-foreground select-none">
-      <DashboardSidebar />
-      <main className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar pt-6 sm:pt-8 pb-16 px-4 sm:px-6 md:px-10 bg-background">
-        <Outlet />
-      </main>
-    </div>
+    <main className="h-full overflow-auto" key={pathname}>
+      <div className="desk-home">
+        <DesktopHeader home={!!home} today={today} avatar={avatar} />
+        {home ? <Outlet context={{ setAvatar, today }} /> :
+          <div className="desk-view"><Outlet /></div>}
+      </div>
+    </main>
   );
 }

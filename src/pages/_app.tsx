@@ -1,44 +1,33 @@
+import "@/dashboard.css";
+import "@/desktop.css";
 import { useEffect } from "react";
 import { Outlet } from "react-router-dom";
 import { ThemeProvider } from "@/components/theme-provider";
 import { ErrorBoundary } from "@/components/error-boundary";
+import { TitleBar } from "@/components/TitleBar";
+import { NoInternetOverlay } from "@/components/NoInternetOverlay";
+import { useOnlineStatus } from "@/hooks/use-online-status";
 import { useClassReminders } from "@/hooks/use-class-reminders";
+import { checkForUpdates } from "@/lib/updater";
 
-declare global {
-  interface Window {
-    __BOOT_START__?: number;
-  }
-}
-
-export default function MobileApp() {
+export default function App() {
+  const isOnline = useOnlineStatus();
   useClassReminders();
+
   useEffect(() => {
+    // Check for updates silently on startup
+    checkForUpdates(true);
     const splash = document.getElementById("mobile-boot-splash");
-    if (!splash) return;
-
-    // Enforce consistent minimum 2000ms (2s) boot loader display on cold start
-    const minDuration = 2000;
-    const bootStart = window.__BOOT_START__ ?? Date.now();
-    const elapsed = Date.now() - bootStart;
-    const remaining = Math.max(0, minDuration - elapsed);
-
-    let removeTimer: ReturnType<typeof setTimeout> | null = null;
-    const fadeTimer = setTimeout(() => {
-      splash.classList.add("fade-out");
-      removeTimer = setTimeout(() => {
-        splash.remove();
-      }, 300);
-    }, remaining);
-
-    return () => {
-      clearTimeout(fadeTimer);
-      if (removeTimer) clearTimeout(removeTimer);
-    };
+    if (splash) {
+      splash.remove();
+    }
   }, []);
 
   return (
-    <ThemeProvider defaultTheme="dark" storageKey="vite-ui-theme">
-      <div className="h-screen w-full flex flex-col items-stretch overflow-hidden bg-background text-foreground pt-[env(safe-area-inset-top)]">
+    <ThemeProvider defaultTheme="cobalt" storageKey="deskly-desktop-theme">
+      <NoInternetOverlay isOnline={isOnline} />
+      <TitleBar />
+      <div className="pt-8 h-screen w-full flex flex-col items-stretch overflow-hidden bg-background text-foreground">
         <ErrorBoundary>
           <div className="app-content-wrapper flex-1 min-h-0 w-full relative">
             <Outlet />

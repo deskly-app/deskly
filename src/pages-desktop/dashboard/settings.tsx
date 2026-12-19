@@ -1,9 +1,10 @@
+import { Skeleton } from "@/components/ui/skeleton";
 import { useState, useEffect, useRef } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { useNavigate, Link } from "@/router";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
-import { ModeToggle } from "@/components/theme-toggle";
+import { APP_THEMES, AppThemeId, isAppThemeId, useTheme } from "@/components/theme-provider";
 import {
   Semester,
   authGetSemester,
@@ -17,14 +18,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { 
-  Settings, 
-  Calendar, 
-  LogOut, 
-  SunMoon, 
-  ArrowUpCircle, 
+import {
+  Calendar,
+  LogOut,
+  SunMoon,
+  ArrowUpCircle,
   Scale,
-  Loader2,
   ExternalLink,
   Bell,
   BellRing,
@@ -32,6 +31,8 @@ import {
   CheckCircle2,
   AlertCircle,
   Clock,
+  Terminal,
+  ChevronRight,
 } from "lucide-react";
 import { getVersion } from "@tauri-apps/api/app";
 import { check } from "@tauri-apps/plugin-updater";
@@ -64,7 +65,7 @@ function ToggleSwitch({
       onClick={() => onChange(!checked)}
       className={`
         relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent 
-        transition-colors duration-200 ease-in-out focus:outline-none focus-visible:ring-2 
+        transition-colors duration-200 ease-in-out focus:outline-none focus-visible:ring-2
         focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background
         ${disabled ? "opacity-50 cursor-not-allowed" : ""}
         ${checked ? "bg-primary" : "bg-muted"}
@@ -84,6 +85,8 @@ function ToggleSwitch({
 export default function SettingsPage() {
   const { isLoggedIn, loading: authLoading, logout } = useAuth();
   const navigate = useNavigate();
+  const { theme, setTheme } = useTheme();
+  const activeTheme: AppThemeId = isAppThemeId(theme) ? theme : "cobalt";
 
   const [notificationSettings, setNotificationSettings] = useState<NotificationSettings>(getNotificationSettings);
   const [hasNotificationPermission, setHasNotificationPermission] = useState<boolean | null>(null);
@@ -91,6 +94,9 @@ export default function SettingsPage() {
   const [testResult, setTestResult] = useState<string | null>(null);
   const testResultTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const [loadingSemesters, setLoadingSemesters] = useState(true);
+  const [savingSemester, setSavingSemester] = useState(false);
+  const [semesterError, setSemesterError] = useState("");
   const [semesters, setSemesters] = useState<Semester[]>(() => {
     try {
       const cached = localStorage.getItem("deskly::cache::semesters");
@@ -169,7 +175,7 @@ export default function SettingsPage() {
     if (!activeUpdate) return;
     setUpdateStatus("downloading");
     setDownloadProgress({ downloaded: 0 });
-    
+
     let downloadedBytes = 0;
     let totalBytes: number | undefined = undefined;
 
@@ -186,7 +192,7 @@ export default function SettingsPage() {
           setUpdateStatus("finished");
         }
       });
-      
+
       await showNotification(
         "Update Installed",
         "Update installed successfully. Please restart Deskly to apply changes."
@@ -222,6 +228,9 @@ export default function SettingsPage() {
         }
       } catch (err) {
         console.error("Failed to load settings configuration:", err);
+        setSemesterError("Couldn’t refresh semesters.");
+      } finally {
+        setLoadingSemesters(false);
       }
     }
     if (isLoggedIn) {
@@ -233,10 +242,16 @@ export default function SettingsPage() {
     const sem = semesters.find((s) => s.id === semId);
     if (sem) {
       try {
-        await authSetSemester(sem);
+        setSavingSemester(true);
+        setSemesterError("");
+        if (!await authSetSemester(sem)) throw new Error("Semester change failed");
         setSelectedSemester(sem);
+        localStorage.setItem("deskly::cache::current_semester", JSON.stringify(sem));
       } catch (err) {
         console.error("Failed to set semester:", err);
+        setSemesterError("Couldn’t change the active semester.");
+      } finally {
+        setSavingSemester(false);
       }
     }
   };
@@ -301,107 +316,152 @@ export default function SettingsPage() {
     };
   }, []);
 
+  const [signingOut, setSigningOut] = useState(false);
   const handleLogout = async () => {
+    setSigningOut(true);
     try {
       await logout();
       navigate("/");
     } catch (err) {
       console.error("Failed to logout:", err);
+      setSigningOut(false);
     }
   };
 
-  const shell = (children: React.ReactNode) => (
-    <>{children}</>
-  );
-
-  return shell(
-    <div className="w-full space-y-8 px-2 sm:px-4">
-      {/* Header */}
-      <header className="pb-4 border-b border-border/15 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight text-foreground flex items-center gap-2">
-            <Settings className="w-5 h-5 text-primary shrink-0" />
-            Settings
-          </h1>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Configure application preferences, active semester, and check system updates.
-          </p>
+  if (authLoading) {
+    return (
+      <div className="w-full space-y-10 pb-16">
+        <div className="pb-6 sm:pb-8 border-b border-border/10 space-y-3">
+          <Skeleton className="h-3 w-28" />
+          <Skeleton className="h-12 w-48" />
+          <Skeleton className="h-4 w-72" />
         </div>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-12">
+          <div className="space-y-6">
+            <Skeleton className="h-4 w-24" />
+            <Skeleton className="h-16 w-full" />
+            <Skeleton className="h-16 w-full" />
+          </div>
+          <div className="space-y-6">
+            <Skeleton className="h-4 w-24" />
+            <Skeleton className="h-24 w-full" />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="w-full space-y-8 sm:space-y-10 pb-16">
+      {/* ── Header ── */}
+      <header className="pb-6 sm:pb-8 border-b border-border/10">
+        <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-widest text-muted-foreground/35 mb-1.5">
+          Configuration
+        </p>
+        <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-foreground leading-none">
+          Settings
+        </h1>
+        <p className="text-xs sm:text-sm text-muted-foreground/50 mt-2 sm:mt-3">
+          Preferences, active semester, notifications, and system updates.
+        </p>
       </header>
 
-      {/* Grid Layout - Two columns on desktop */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-start">
-        
-        {/* Left Column: Preferences */}
-        <div className="space-y-6">
-          <div>
-            <h2 className="text-xs font-bold uppercase tracking-widest text-muted-foreground/50 border-b border-border/10 pb-2 mb-2">
-              Preferences
-            </h2>
-            <div className="divide-y divide-border/10">
-              
-              {/* Theme Settings Row */}
-              <div className="py-4 flex items-center justify-between gap-6">
-                <div className="flex items-start gap-3">
-                  <SunMoon className="w-4 h-4 text-muted-foreground mt-0.5 shrink-0" />
-                  <div>
-                    <h3 className="text-xs font-semibold text-foreground">Theme Mode</h3>
-                    <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">
-                      Toggle between light and dark visual themes.
-                    </p>
-                  </div>
-                </div>
-                <ModeToggle />
-              </div>
+      {/* ── Grid: equal 2 columns on desktop ── */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-12 items-start">
 
-              {/* Academic Settings Row */}
-              <div className="py-4 flex items-center justify-between gap-6">
-                <div className="flex items-start gap-3">
-                  <Calendar className="w-4 h-4 text-muted-foreground mt-0.5 shrink-0" />
-                  <div>
-                    <h3 className="text-xs font-semibold text-foreground">Active Semester</h3>
-                    <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">
-                      Select active semester for grades, timetable, and marks.
+        {/* Left Column: Preferences & Notifications */}
+        <div className="space-y-10 min-w-0">
+
+          {/* Preferences */}
+          <section>
+            <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-widest text-muted-foreground/35 pb-3 border-b border-border/10">
+              Preferences
+            </p>
+            <div className="divide-y divide-border/10">
+              {/* Theme */}
+              <div className="py-5 flex items-center justify-between gap-6 flex-wrap sm:flex-nowrap">
+                <div className="flex items-start gap-3.5 min-w-0">
+                  <SunMoon className="w-4 h-4 text-muted-foreground/60 mt-0.5 shrink-0" />
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-medium text-foreground">Theme</h3>
+                    <p className="text-xs text-muted-foreground/60 mt-0.5">
+                      Choose the color theme applied across the app.
                     </p>
                   </div>
                 </div>
                 <Select
-                  value={selectedSemester?.id || ""}
-                  onValueChange={handleSemesterChange}
-                  disabled={semesters.length === 0}
+                  value={activeTheme}
+                  onValueChange={(value) => setTheme(value as AppThemeId)}
                 >
-                  <SelectTrigger className="w-[160px] h-8 rounded-md bg-muted/20 hover:bg-muted/30 border-border/20 text-xs focus:ring-1 focus:ring-primary/20">
-                    <SelectValue placeholder="Select Semester" />
+                  <SelectTrigger className="w-full sm:w-52 bg-background border-border/50">
+                    <SelectValue placeholder="Select theme" />
                   </SelectTrigger>
-                  <SelectContent className="rounded-md border-border/20 bg-popover/95 backdrop-blur-md">
-                    {semesters.map((s) => (
-                      <SelectItem key={s.id} value={s.id} className="rounded-md text-xs">
-                        {s.name}
+                  <SelectContent>
+                    {APP_THEMES.map((item) => (
+                      <SelectItem key={item.id} value={item.id}>
+                        {item.name}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
               </div>
 
+              {/* Active Semester */}
+              <div className="py-5 flex items-center justify-between gap-6 flex-wrap sm:flex-nowrap">
+                <div className="flex items-start gap-3.5 min-w-0">
+                  <Calendar className="w-4 h-4 text-muted-foreground/60 mt-0.5 shrink-0" />
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-medium text-foreground">Active Semester</h3>
+                    <p className="text-xs text-muted-foreground/60 mt-0.5">
+                      Used across attendance, timetable, marks, and exams.
+                    </p>
+                  </div>
+                </div>
+                {loadingSemesters && !semesters.length ? (
+                  <Skeleton className="h-9 w-44 rounded-md shrink-0" />
+                ) : (
+                  <Select
+                    value={selectedSemester?.id || ""}
+                    onValueChange={handleSemesterChange}
+                    disabled={loadingSemesters || savingSemester || semesters.length === 0}
+                  >
+                    <SelectTrigger className="w-48 h-9 rounded-md bg-transparent hover:bg-muted/20 border-border/30 text-xs focus:ring-1 focus:ring-ring">
+                      <SelectValue placeholder="Select Semester" />
+                    </SelectTrigger>
+                    <SelectContent className="rounded-md border-border bg-popover">
+                      {semesters.map((s) => (
+                        <SelectItem key={s.id} value={s.id} className="rounded-md text-xs">
+                          {s.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+              </div>
+              {semesterError && (
+                <p role="alert" className="py-2 text-xs text-destructive font-medium">
+                  {semesterError}
+                </p>
+              )}
             </div>
-          </div>
+          </section>
 
-          {/* Notifications Section */}
-          <div className="pt-2">
-            <div className="flex items-center justify-between border-b border-border/10 pb-2 mb-2">
-              <h2 className="text-xs font-bold uppercase tracking-widest text-muted-foreground/50">
+          {/* Notifications */}
+          <section>
+            <div className="flex items-center justify-between pb-3 border-b border-border/10">
+              <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-widest text-muted-foreground/35">
                 Notifications
-              </h2>
+              </p>
               <div className="flex items-center gap-1.5">
                 {hasNotificationPermission === true && (
-                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-green-600 dark:text-green-400">
-                    <CheckCircle2 className="w-3 h-3" />
+                  <span className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground/70">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-primary" />
                     OS Allowed
                   </span>
                 )}
                 {hasNotificationPermission === false && (
-                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-yellow-600 dark:text-yellow-400">
-                    <AlertCircle className="w-3 h-3" />
+                  <span className="inline-flex items-center gap-1 text-xs font-medium text-destructive">
+                    <AlertCircle className="w-3.5 h-3.5" />
                     Permission Needed
                   </span>
                 )}
@@ -409,15 +469,14 @@ export default function SettingsPage() {
             </div>
 
             <div className="divide-y divide-border/10">
-              
-              {/* Master Notification Toggle */}
-              <div className="py-4 flex items-center justify-between gap-6">
-                <div className="flex items-start gap-3">
-                  <Bell className="w-4 h-4 text-muted-foreground mt-0.5 shrink-0" />
-                  <div>
-                    <h3 className="text-xs font-semibold text-foreground">Native Notifications</h3>
-                    <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">
-                      Enable system banners for classes, downloads, and alerts.
+              {/* Master Toggle */}
+              <div className="py-5 flex items-center justify-between gap-6">
+                <div className="flex items-start gap-3.5 min-w-0">
+                  <Bell className="w-4 h-4 text-muted-foreground/60 mt-0.5 shrink-0" />
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-medium text-foreground">Native Notifications</h3>
+                    <p className="text-xs text-muted-foreground/60 mt-0.5">
+                      System alerts for classes, downloads, and updates.
                     </p>
                   </div>
                 </div>
@@ -428,14 +487,14 @@ export default function SettingsPage() {
               </div>
 
               {/* Class Reminders */}
-              <div className={`py-4 space-y-3 transition-opacity duration-200 ${!notificationSettings.enabled ? "opacity-40 pointer-events-none" : ""}`}>
+              <div className={`py-5 space-y-4 transition-opacity duration-200 ${!notificationSettings.enabled ? "opacity-40 pointer-events-none" : ""}`}>
                 <div className="flex items-center justify-between gap-6">
-                  <div className="flex items-start gap-3">
-                    <BellRing className="w-4 h-4 text-muted-foreground mt-0.5 shrink-0" />
-                    <div>
-                      <h3 className="text-xs font-semibold text-foreground">Upcoming Class Reminders</h3>
-                      <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">
-                        Alert before classes begin with classroom venue and faculty.
+                  <div className="flex items-start gap-3.5 min-w-0">
+                    <BellRing className="w-4 h-4 text-muted-foreground/60 mt-0.5 shrink-0" />
+                    <div className="min-w-0">
+                      <h3 className="text-sm font-medium text-foreground">Upcoming Class Reminders</h3>
+                      <p className="text-xs text-muted-foreground/60 mt-0.5">
+                        Alert before classes start with venue and faculty.
                       </p>
                     </div>
                   </div>
@@ -447,20 +506,20 @@ export default function SettingsPage() {
                 </div>
 
                 {notificationSettings.classRemindersEnabled && (
-                  <div className="ml-7 flex items-center justify-between gap-4 pt-1">
-                    <div className="flex items-center gap-1.5">
-                      <Clock className="w-3.5 h-3.5 text-muted-foreground/60 shrink-0" />
-                      <span className="text-[11px] text-muted-foreground">Reminder Lead Time</span>
+                  <div className="pl-7 flex items-center justify-between gap-4 pt-1">
+                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                      <Clock className="w-3.5 h-3.5 shrink-0" />
+                      <span>Reminder Lead Time</span>
                     </div>
                     <Select
                       value={String(notificationSettings.classReminderLeadMins)}
                       onValueChange={handleChangeLeadMins}
                       disabled={!notificationSettings.enabled}
                     >
-                      <SelectTrigger className="w-[140px] h-7 rounded-md bg-muted/20 hover:bg-muted/30 border-border/20 text-xs focus:ring-1 focus:ring-primary/20">
+                      <SelectTrigger className="w-36 h-8 rounded-md bg-transparent hover:bg-muted/20 border-border/30 text-xs focus:ring-1 focus:ring-ring">
                         <SelectValue placeholder="Lead Time" />
                       </SelectTrigger>
-                      <SelectContent className="rounded-md border-border/20 bg-popover/95 backdrop-blur-md">
+                      <SelectContent className="rounded-md border-border bg-popover">
                         <SelectItem value="5" className="rounded-md text-xs">5 mins before</SelectItem>
                         <SelectItem value="10" className="rounded-md text-xs">10 mins before</SelectItem>
                         <SelectItem value="15" className="rounded-md text-xs">15 mins before</SelectItem>
@@ -471,13 +530,13 @@ export default function SettingsPage() {
               </div>
 
               {/* Download Alerts */}
-              <div className={`py-4 flex items-center justify-between gap-6 transition-opacity duration-200 ${!notificationSettings.enabled ? "opacity-40 pointer-events-none" : ""}`}>
-                <div className="flex items-start gap-3">
-                  <Download className="w-4 h-4 text-muted-foreground mt-0.5 shrink-0" />
-                  <div>
-                    <h3 className="text-xs font-semibold text-foreground">Download Alerts</h3>
-                    <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">
-                      Notify when syllabus PDFs or calendar files finish downloading.
+              <div className={`py-5 flex items-center justify-between gap-6 transition-opacity duration-200 ${!notificationSettings.enabled ? "opacity-40 pointer-events-none" : ""}`}>
+                <div className="flex items-start gap-3.5 min-w-0">
+                  <Download className="w-4 h-4 text-muted-foreground/60 mt-0.5 shrink-0" />
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-medium text-foreground">Download Alerts</h3>
+                    <p className="text-xs text-muted-foreground/60 mt-0.5">
+                      Notify when syllabus PDFs or calendar files finish saving.
                     </p>
                   </div>
                 </div>
@@ -488,14 +547,14 @@ export default function SettingsPage() {
                 />
               </div>
 
-              {/* Test Notification Action */}
-              <div className="py-3.5 flex items-center justify-between gap-6">
+              {/* Test Notification */}
+              <div className="py-4 flex items-center justify-between gap-6">
                 <div>
-                  <p className="text-[11px] text-muted-foreground">
-                    Test system notification delivery and permissions.
+                  <p className="text-xs text-muted-foreground/70">
+                    Verify OS notification delivery and permissions.
                   </p>
                   {testResult && (
-                    <p className="text-[11px] text-primary mt-1 font-medium">
+                    <p className="text-xs text-foreground mt-1 font-medium">
                       {testResult}
                     </p>
                   )}
@@ -504,197 +563,185 @@ export default function SettingsPage() {
                   type="button"
                   onClick={handleTestNotification}
                   disabled={isTestingNotification}
-                  className="px-3 py-1.5 bg-muted hover:bg-muted/80 text-foreground text-xs font-medium rounded-md transition-colors cursor-pointer border border-border/20 shrink-0"
+                  className="px-3.5 py-1.5 bg-secondary hover:bg-secondary/80 text-secondary-foreground text-xs font-medium rounded-md transition-colors cursor-pointer border border-border/30 shrink-0 disabled:opacity-50"
                 >
-                  {isTestingNotification && (
-                    <Loader2 className="w-3 h-3 animate-spin inline mr-1.5" />
+                  {isTestingNotification ? "Sending..." : "Test Alert"}
+                </button>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        {/* Right Column: System & Account */}
+        <aside className="lg:pl-12 lg:border-l border-border/10 pt-8 lg:pt-0 border-t lg:border-t-0 space-y-10 min-w-0">
+
+          {/* Software Update */}
+          <section>
+            <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-widest text-muted-foreground/35 pb-3 border-b border-border/10">
+              System
+            </p>
+            <div className="py-4 space-y-3 border-b border-border/10">
+              <div className="flex items-start justify-between gap-4">
+                <div className="flex items-start gap-3 min-w-0">
+                  <ArrowUpCircle className="w-4 h-4 text-muted-foreground/60 mt-0.5 shrink-0" />
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-medium text-foreground">Software Update</h3>
+                    <p className="text-xs text-muted-foreground/60 mt-0.5">
+                      {updateStatus === "idle" && `Version v${currentVersion || "—"}`}
+                      {updateStatus === "checking" && "Checking for updates..."}
+                      {updateStatus === "upToDate" && `Up to date (v${currentVersion})`}
+                      {updateStatus === "available" && `v${latestVersion} available`}
+                      {updateStatus === "downloading" && `Downloading ${downloadProgress?.percent ?? 0}%`}
+                      {updateStatus === "finished" && "Installed. Restart to apply."}
+                      {updateStatus === "error" && "Update check failed."}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="shrink-0">
+                  {installFormat === "linux-manual" ? (
+                    <button
+                      onClick={async () => {
+                        try {
+                          await openUrl("https://github.com/deskly-app/deskly/releases/latest");
+                        } catch (err) {
+                          console.error("Failed to open download link:", err);
+                        }
+                      }}
+                      className="px-3 py-1.5 bg-secondary hover:bg-secondary/80 text-secondary-foreground text-xs font-medium rounded-md flex items-center gap-1.5 transition-colors cursor-pointer border border-border/30"
+                    >
+                      <ExternalLink className="w-3 h-3" />
+                      Download
+                    </button>
+                  ) : (
+                    <>
+                      {(updateStatus === "idle" || updateStatus === "upToDate" || updateStatus === "error") && (
+                        <button
+                          onClick={handleUpdateCheck}
+                          className="px-3 py-1.5 bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-medium rounded-md cursor-pointer transition-colors"
+                        >
+                          Check
+                        </button>
+                      )}
+                      {updateStatus === "checking" && (
+                        <button
+                          disabled
+                          className="px-3 py-1.5 bg-muted text-muted-foreground text-xs font-medium rounded-md"
+                        >
+                          Checking...
+                        </button>
+                      )}
+                      {updateStatus === "available" && (
+                        <button
+                          onClick={handleInstallUpdate}
+                          className="px-3 py-1.5 bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-medium rounded-md cursor-pointer transition-colors"
+                        >
+                          Install
+                        </button>
+                      )}
+                      {updateStatus === "downloading" && (
+                        <button
+                          disabled
+                          className="px-3 py-1.5 bg-muted text-muted-foreground text-xs font-medium rounded-md"
+                        >
+                          Downloading...
+                        </button>
+                      )}
+                      {updateStatus === "finished" && (
+                        <button
+                          disabled
+                          className="px-3 py-1.5 bg-muted text-muted-foreground text-xs font-medium rounded-md"
+                        >
+                          Restarting
+                        </button>
+                      )}
+                    </>
                   )}
-                  Test Alert
-                </button>
+                </div>
               </div>
 
-            </div>
-          </div>
-        </div>
+              {installFormat === "linux-manual" && (
+                <p className="pl-7 text-xs text-muted-foreground/60 leading-relaxed">
+                  Auto-update supports AppImage, Windows, and macOS. RPM/DEB installs update via GitHub releases.
+                </p>
+              )}
 
-        {/* Right Column: Maintenance & Account */}
-        <div className="space-y-6">
-          <div>
-            <h2 className="text-xs font-bold uppercase tracking-widest text-muted-foreground/50 border-b border-border/10 pb-2 mb-2">
-              System & Operations
-            </h2>
+              {updateStatus === "available" && activeUpdate && activeUpdate.body && (
+                <div className="pl-7 pt-1">
+                  <div className="p-3 bg-muted/20 border border-border/20 rounded-md text-xs text-muted-foreground max-h-24 overflow-y-auto no-scrollbar">
+                    <p className="font-semibold text-foreground mb-1">Release Notes</p>
+                    <p className="whitespace-pre-wrap leading-relaxed">{activeUpdate.body}</p>
+                  </div>
+                </div>
+              )}
+
+              {updateStatus === "downloading" && downloadProgress && (
+                <div className="pl-7 pt-1 space-y-1.5">
+                  <div className="w-full h-1 bg-muted rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-primary rounded-full transition-all duration-300"
+                      style={{ width: `${downloadProgress.percent ?? 0}%` }}
+                    />
+                  </div>
+                  <p className="text-xs text-muted-foreground font-mono">
+                    {downloadProgress.total
+                      ? `${(downloadProgress.downloaded / (1024 * 1024)).toFixed(2)} MB / ${(downloadProgress.total / (1024 * 1024)).toFixed(2)} MB`
+                      : `${(downloadProgress.downloaded / (1024 * 1024)).toFixed(2)} MB downloaded`}
+                  </p>
+                </div>
+              )}
+
+              {updateStatus === "error" && updateError && (
+                <p className="pl-7 text-xs text-destructive leading-relaxed">
+                  {updateError}
+                </p>
+              )}
+            </div>
+          </section>
+
+          {/* Navigation & Account */}
+          <section>
+            <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-widest text-muted-foreground/35 pb-3 border-b border-border/10">
+              Account &amp; Tools
+            </p>
             <div className="divide-y divide-border/10">
-              
-              {/* Software Update Row */}
-              <div className="py-4 space-y-3">
-                <div className="flex items-center justify-between gap-6">
-                  <div className="flex items-start gap-3">
-                    <ArrowUpCircle className="w-4 h-4 text-muted-foreground mt-0.5 shrink-0" />
-                    <div>
-                      <h3 className="text-xs font-semibold text-foreground">Software Update</h3>
-                      <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">
-                        {updateStatus === "idle" && `Current version: v${currentVersion}`}
-                        {updateStatus === "checking" && "Checking for updates..."}
-                        {updateStatus === "upToDate" && `System is up to date (v${currentVersion})`}
-                        {updateStatus === "available" && `Update available! v${latestVersion} ready.`}
-                        {updateStatus === "downloading" && `Downloading: ${downloadProgress?.percent ?? 0}%`}
-                        {updateStatus === "finished" && "Update installed. Please restart Deskly."}
-                        {updateStatus === "error" && "Failed to check for updates."}
-                      </p>
-                    </div>
-                  </div>
-                  
-                  <div className="shrink-0">
-                    {/* Non-AppImage Linux installs: show manual download link instead */}
-                    {installFormat === "linux-manual" ? (
-                      <button
-                        onClick={async () => {
-                          try {
-                            await openUrl("https://github.com/Vishal-770/deskly-tauri/releases/latest");
-                          } catch (err) {
-                            console.error("Failed to open download link:", err);
-                          }
-                        }}
-                        className="px-3 py-1.5 bg-muted hover:bg-muted/80 text-foreground text-xs font-bold rounded-md flex items-center gap-1.5 transition-colors cursor-pointer border-0"
-                      >
-                        <ExternalLink className="w-3 h-3" />
-                        Download
-                      </button>
-                    ) : (
-                      <>
-                        {(updateStatus === "idle" || updateStatus === "upToDate" || updateStatus === "error") && (
-                          <button
-                            onClick={handleUpdateCheck}
-                            className="px-3 py-1.5 bg-primary hover:bg-primary/95 text-primary-foreground text-xs font-bold rounded-md cursor-pointer transition-all"
-                          >
-                            Check
-                          </button>
-                        )}
-                        {updateStatus === "checking" && (
-                          <button
-                            disabled
-                            className="px-3 py-1.5 bg-muted text-muted-foreground text-xs font-bold rounded-md flex items-center gap-1.5"
-                          >
-                            <Loader2 className="w-3 h-3 animate-spin text-muted-foreground" />
-                            Checking
-                          </button>
-                        )}
-                        {updateStatus === "available" && (
-                          <button
-                            onClick={handleInstallUpdate}
-                            className="px-3 py-1.5 bg-primary hover:bg-primary/95 text-primary-foreground text-xs font-bold rounded-md cursor-pointer transition-all animate-pulse"
-                          >
-                            Install
-                          </button>
-                        )}
-                        {updateStatus === "downloading" && (
-                          <button
-                            disabled
-                            className="px-3 py-1.5 bg-muted text-muted-foreground text-xs font-bold rounded-md flex items-center gap-1.5"
-                          >
-                            <Loader2 className="w-3 h-3 animate-spin text-muted-foreground" />
-                            Downloading
-                          </button>
-                        )}
-                        {updateStatus === "finished" && (
-                          <button
-                            disabled
-                            className="px-3 py-1.5 bg-muted text-muted-foreground text-xs font-bold rounded-md"
-                          >
-                            Restarting
-                          </button>
-                        )}
-                      </>
-                    )}
-                  </div>
-                </div>
- 
-                {/* Non-AppImage notice */}
-                {installFormat === "linux-manual" && (
-                  <div className="pl-7 pt-1">
-                    <p className="text-xs text-muted-foreground/60 leading-relaxed">
-                      Auto-update is only supported for AppImage, Windows, and macOS installs. RPM/DEB users should download the new package manually from GitHub releases.
-                    </p>
-                  </div>
-                )}
+              <Link
+                to="/debug"
+                className="flex items-center justify-between py-3.5 text-muted-foreground/70 hover:text-foreground transition-colors group"
+              >
+                <span className="flex items-center gap-3 text-sm font-medium">
+                  <Terminal className="w-4 h-4 shrink-0" />
+                  Debug Console
+                </span>
+                <ChevronRight className="w-3.5 h-3.5 opacity-40 group-hover:opacity-80 transition-opacity" />
+              </Link>
 
-                {/* Inline Details */}
-                {updateStatus === "available" && activeUpdate && activeUpdate.body && (
-                  <div className="pl-7 pt-1">
-                    <div className="p-3 bg-muted/10 border border-border/10 rounded-md text-xs text-muted-foreground max-h-24 overflow-y-auto no-scrollbar font-medium">
-                      <p className="font-bold text-foreground/80 mb-1">Release Notes:</p>
-                      <p className="whitespace-pre-wrap leading-relaxed">{activeUpdate.body}</p>
-                    </div>
-                  </div>
-                )}
+              <Link
+                to="/legal"
+                className="flex items-center justify-between py-3.5 text-muted-foreground/70 hover:text-foreground transition-colors group"
+              >
+                <span className="flex items-center gap-3 text-sm font-medium">
+                  <Scale className="w-4 h-4 shrink-0" />
+                  Legal &amp; Privacy
+                </span>
+                <ChevronRight className="w-3.5 h-3.5 opacity-40 group-hover:opacity-80 transition-opacity" />
+              </Link>
 
-                {updateStatus === "downloading" && downloadProgress && (
-                  <div className="pl-7 pt-1 space-y-2">
-                    <div className="w-full h-1 bg-muted/30 rounded-full overflow-hidden">
-                      <div 
-                        className="h-full bg-primary rounded-full transition-all duration-300"
-                        style={{ width: `${downloadProgress.percent ?? 0}%` }}
-                      />
-                    </div>
-                    <div className="text-xs text-muted-foreground/60 font-semibold">
-                      {downloadProgress.total 
-                        ? `${(downloadProgress.downloaded / (1024 * 1024)).toFixed(2)} MB / ${(downloadProgress.total / (1024 * 1024)).toFixed(2)} MB`
-                        : `${(downloadProgress.downloaded / (1024 * 1024)).toFixed(2)} MB downloaded`
-                      }
-                    </div>
-                  </div>
-                )}
-
-                {updateStatus === "error" && updateError && (
-                  <div className="pl-7 pt-1">
-                    <p className="text-xs text-destructive bg-destructive/5 border border-destructive/10 p-2 rounded-md font-semibold leading-relaxed">
-                      {updateError}
-                    </p>
-                  </div>
-                )}
-              </div>
-
-              {/* Legal & Privacy Policy Row */}
-              <div className="py-4 flex items-center justify-between gap-6">
-                <div className="flex items-start gap-3">
-                  <Scale className="w-4 h-4 text-muted-foreground mt-0.5 shrink-0" />
-                  <div>
-                    <h3 className="text-xs font-semibold text-foreground">Legal &amp; Privacy Policy</h3>
-                    <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">
-                      View unofficial app disclaimers and data policies.
-                    </p>
-                  </div>
-                </div>
-                <Link
-                  to="/legal"
-                  className="px-3 py-1 bg-muted hover:bg-muted/80 text-foreground text-xs font-bold rounded-md cursor-pointer border border-border/10 shrink-0"
-                >
-                  View
-                </Link>
-              </div>
-
-              {/* Account Settings (Logout) Row */}
-              <div className="py-4 flex items-center justify-between gap-6">
-                <div className="flex items-start gap-3">
-                  <LogOut className="w-4 h-4 text-destructive mt-0.5 shrink-0" />
-                  <div>
-                    <h3 className="text-xs font-semibold text-destructive">Sign Out</h3>
-                    <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">
-                      Logout and clear saved credentials from device.
-                    </p>
-                  </div>
-                </div>
+              <div className="pt-4">
                 <button
+                  disabled={signingOut}
+                  aria-busy={signingOut}
                   onClick={handleLogout}
-                  className="px-3 py-1 bg-destructive hover:bg-destructive/90 text-destructive-foreground text-xs font-bold rounded-md cursor-pointer shrink-0"
+                  className="w-full py-2.5 px-4 flex items-center justify-center gap-2 rounded-md bg-destructive/10 hover:bg-destructive/15 text-destructive text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
                 >
-                  Sign Out
+                  <LogOut className="w-3.5 h-3.5" />
+                  {signingOut ? "Signing Out..." : "Sign Out"}
                 </button>
               </div>
             </div>
-          </div>
-        </div>
+          </section>
+        </aside>
       </div>
-    </div>,
+    </div>
   );
 }

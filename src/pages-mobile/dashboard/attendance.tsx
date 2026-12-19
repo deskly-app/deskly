@@ -18,7 +18,6 @@ import {
   LayoutGrid,
   Trophy,
   TrendingUp,
-  Clock,
   GraduationCap,
   ArrowRight,
   ChevronRight,
@@ -266,8 +265,6 @@ function AttendanceDrawer({
     { icon: GraduationCap, label: "Course Type",   value: item.courseType },
     { icon: User,          label: "Faculty",       value: item.faculty?.name ?? "—" },
     { icon: School,        label: "School",        value: item.faculty?.school ?? "—" },
-    { icon: CalendarDays,  label: "Registered On", value: item.registrationDate || "—" },
-    { icon: Clock,         label: "Last Updated",  value: item.attendanceDate || "—" },
   ];
 
   return (

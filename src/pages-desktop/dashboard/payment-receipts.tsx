@@ -7,7 +7,6 @@ import { useOnlineStatus } from "@/hooks/use-online-status";
 import { OfflineDisplay } from "@/components/offline-display";
 import { isNetworkError } from "@/lib/utils";
 import { useOfflineData } from "@/hooks/use-offline-data";
-import paymentImg from "@/assets/payment.webp";
 import { motion, AnimatePresence } from "framer-motion";
 import { Separator } from "@/components/ui/separator";
 import {
@@ -57,8 +56,8 @@ function Sk({ className = "" }: { className?: string }) {
 
 function PaymentReceiptsSkeleton() {
   return (
-    <div className="w-full space-y-6">
-      <div className="flex items-center gap-2 pb-3 border-b border-border/10">
+    <div role="status" aria-label="Loading page" aria-busy="true" className="desk-loading w-full space-y-6">
+      <div className="flex items-center gap-2 pb-3 border-b border-border">
         <Sk className="h-6 w-6 rounded" />
         <Sk className="h-6 w-40" />
       </div>
@@ -118,16 +117,16 @@ function ReceiptDialog({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: 10 }}
             transition={{ duration: 0.15, ease: "easeOut" }}
-            className="relative w-full max-w-lg overflow-y-auto no-scrollbar rounded-xl bg-card border border-border/20 shadow-2xl p-6 flex flex-col gap-6"
+            className="relative w-full max-w-lg overflow-y-auto no-scrollbar rounded-xl bg-card border border-border shadow-2xl p-6 flex flex-col gap-6"
           >
             {/* Header */}
-            <div className="flex items-center justify-between border-b border-border/10 pb-3">
+            <div className="flex items-center justify-between border-b border-border pb-3">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-lg bg-muted/20 border border-border/10 flex items-center justify-center text-muted-foreground shrink-0">
+                <div className="w-10 h-10 rounded-lg bg-muted/20 border border-border flex items-center justify-center text-muted-foreground shrink-0">
                   <FileText className="w-5 h-5" />
                 </div>
                 <div className="space-y-0.5">
-                  <span className="text-[10px] font-bold text-primary uppercase tracking-widest leading-none block">
+                  <span className="text-xs font-bold text-primary uppercase tracking-widest leading-none block">
                     Receipt Details
                   </span>
                   <h2 className="text-base font-bold text-foreground leading-none tracking-tight">
@@ -145,7 +144,7 @@ function ReceiptDialog({
 
             {/* Amount Paid block */}
             <div className="space-y-1.5">
-              <p className="text-[10px] font-bold text-muted-foreground/50 uppercase tracking-widest leading-none">
+              <p className="text-xs font-bold text-muted-foreground uppercase tracking-widest leading-none">
                 Amount Paid
               </p>
               <p className="text-3xl font-black text-foreground leading-none tabular-nums">
@@ -155,15 +154,15 @@ function ReceiptDialog({
 
             {/* Detailed Info */}
             <div className="space-y-3">
-              <p className="text-[10px] font-bold text-muted-foreground/50 uppercase tracking-widest leading-none">
+              <p className="text-xs font-bold text-muted-foreground uppercase tracking-widest leading-none">
                 Receipt Info
               </p>
-              <div className="divide-y divide-border/10 border-y border-border/10">
+              <div className="divide-y divide-border/10 border-y border-border">
                 {details.map(({ icon: Icon, label, value }) => (
                   <div key={label} className="flex items-center justify-between gap-4 py-3">
                     <div className="flex items-center gap-2.5 shrink-0">
-                      <Icon className="w-4 h-4 text-muted-foreground/45 shrink-0" />
-                      <span className="text-xs font-semibold text-muted-foreground/60 uppercase tracking-wide leading-none">{label}</span>
+                      <Icon className="w-4 h-4 text-muted-foreground shrink-0" />
+                      <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide leading-none">{label}</span>
                     </div>
                     <span className="text-sm font-bold text-foreground text-right truncate max-w-[60%]">{value || "—"}</span>
                   </div>
@@ -224,70 +223,56 @@ export default function PaymentReceiptsPage() {
     };
   }, [receipts]);
 
-  const shell = (children: React.ReactNode) => <>{children}</>;
   const showOffline = !rawData && !loading && (isOnline === false || isNetworkError(error, isOnline));
 
   if (showOffline) {
-    return shell(<OfflineDisplay onRetry={load} />);
+    return <OfflineDisplay onRetry={load} />;
   }
 
   if (authLoading || (loading && !rawData)) {
-    return shell(<PaymentReceiptsSkeleton />);
+    return <PaymentReceiptsSkeleton />;
   }
 
   if (error && !rawData) {
-    return shell(
+    return (
       <div className="flex h-full items-center justify-center">
         <ErrorDisplay message={error} onRetry={load} />
       </div>
     );
   }
 
-  return shell(
-    <div className="w-full space-y-6 py-4 select-none relative">
-
-      {/* Illustration image absolute header */}
-      <div className="absolute top-0 right-0 w-[240px] h-[180px] pointer-events-none select-none z-0">
-        <img
-          src={paymentImg}
-          className="w-full h-full object-contain opacity-95 dark:opacity-75"
-          style={{
-            maskImage: "radial-gradient(ellipse at 30% 40%, black 30%, rgba(0,0,0,0.85) 50%, rgba(0,0,0,0.2) 80%, transparent 95%)",
-            WebkitMaskImage: "radial-gradient(ellipse at 30% 40%, black 30%, rgba(0,0,0,0.85) 50%, rgba(0,0,0,0.2) 80%, transparent 95%)"
-          }}
-          alt="Payment Illustration"
-        />
-      </div>
+  return (
+    <div className="desk-page">
 
       {/* Error banner */}
       {error && !isNetworkError(error, isOnline) && (
-        <div className="relative z-10 flex items-center justify-between gap-4 px-4 py-3 bg-destructive/10 border border-destructive/20 text-destructive rounded-lg">
+        <div className="relative z-10 flex items-center justify-between gap-4 px-4 py-3 bg-destructive/10 border border-destructive/20 text-danger-text rounded-lg">
           <p className="text-xs font-semibold truncate">Sync failed — {error}</p>
-          <button onClick={load} className="text-xs font-bold uppercase tracking-wider shrink-0 border-0 bg-transparent text-destructive cursor-pointer">
+          <button onClick={load} className="text-xs font-bold uppercase tracking-wider shrink-0 border-0 bg-transparent text-danger-text cursor-pointer">
             Retry
           </button>
         </div>
       )}
       
       {/* ── Header ──────────────────────────────────────────────────────────── */}
-      <header className="relative z-10 flex items-center gap-2 pb-3 border-b border-border/10">
+      <header className="relative z-10 flex items-center gap-2 pb-3 border-b border-border">
         <CreditCard className="w-6 h-6 text-primary shrink-0" />
         <h1 className="text-xl font-bold tracking-tight text-foreground leading-none">Receipts</h1>
       </header>
 
       {/* ── Desktop Two-Column Layout ─────────────────────────────────────────── */}
-      <div className="relative z-10 grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+      <div className="desk-receipts relative z-10 grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
         
         {/* Left Column (Span 2): Receipts Records */}
-        <section className="lg:col-span-2 space-y-4">
-          <div className="flex items-center gap-2 pb-2 border-b border-border/10">
+        <section className="desk-sheet lg:col-span-2 space-y-4">
+          <div className="flex items-center gap-2 pb-2 border-b border-border">
             <ReceiptIcon className="w-4 h-4 text-primary shrink-0" />
             <h2 className="text-xs font-bold text-primary uppercase tracking-widest leading-none">Receipt Records</h2>
           </div>
 
           {filteredReceipts.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-20 gap-3 text-center bg-card/10 border border-border/10 rounded-xl">
-              <FileText className="w-8 h-8 text-muted-foreground/20" />
+            <div className="flex flex-col items-center justify-center py-20 gap-3 text-center bg-card/10 border border-border rounded-xl">
+              <FileText className="w-8 h-8 text-muted-foreground" />
               <p className="text-sm font-semibold text-foreground leading-none">No receipts found</p>
               <p className="text-xs text-muted-foreground">No payment records are available.</p>
             </div>
@@ -296,18 +281,19 @@ export default function PaymentReceiptsPage() {
               {filteredReceipts.map((receipt) => (
                 <div
                   key={receipt.receiptNumber}
+                  role="button" tabIndex={0} onKeyDown={event => { if (event.key === "Enter") setSelectedReceipt(receipt); }}
                   onClick={() => setSelectedReceipt(receipt)}
                   className="py-4 px-3 rounded-md transition-colors duration-150 hover:bg-muted/10 flex items-center justify-between gap-4 cursor-pointer"
                 >
                   <div className="flex items-center gap-3 min-w-0 flex-1">
-                    <div className="w-10 h-10 rounded-lg bg-muted/20 border border-border/10 flex items-center justify-center text-muted-foreground shrink-0">
+                    <div className="w-10 h-10 rounded-lg bg-muted/20 border border-border flex items-center justify-center text-muted-foreground shrink-0">
                       <FileText className="w-5 h-5" />
                     </div>
                     <div className="min-w-0 flex-1">
                       <h3 className="text-sm font-extrabold text-foreground leading-none truncate">
                         Receipt #{receipt.receiptNumber}
                       </h3>
-                      <p className="text-xs text-muted-foreground/60 font-semibold mt-1.5 leading-none">
+                      <p className="text-xs text-muted-foreground font-semibold mt-1.5 leading-none">
                         {receipt.date}
                       </p>
                     </div>
@@ -317,7 +303,7 @@ export default function PaymentReceiptsPage() {
                     <span className="text-sm font-black text-foreground tabular-nums">
                       {formatINR(receipt.amount)}
                     </span>
-                    <ChevronRight className="w-4 h-4 text-muted-foreground/30 shrink-0" />
+                    <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0" />
                   </div>
                 </div>
               ))}
@@ -326,27 +312,27 @@ export default function PaymentReceiptsPage() {
         </section>
 
         {/* Right Column (Span 1): Stats & Meta */}
-        <div className="space-y-6">
+        <div className="desk-receipt-info space-y-6">
           
           {/* Registration Info */}
           {studentMeta && (
-            <div className="bg-card/30 border border-border/10 p-5 rounded-xl space-y-4">
-              <div className="flex items-center gap-2 pb-2 border-b border-border/10">
+            <div className="bg-card/30 border border-border p-5 rounded-xl space-y-4">
+              <div className="flex items-center gap-2 pb-2 border-b border-border">
                 <User className="w-4 h-4 text-primary shrink-0" />
-                <h2 className="text-[10px] font-bold text-primary uppercase tracking-widest leading-none">Registration Info</h2>
+                <h2 className="text-xs font-bold text-primary uppercase tracking-widest leading-none">Registration Info</h2>
               </div>
               
               <div className="space-y-3.5 pt-1">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs text-muted-foreground/60 uppercase tracking-wider leading-none">Reg. No.</span>
+                  <span className="text-xs text-muted-foreground uppercase tracking-wider leading-none">Reg. No.</span>
                   <span className="text-xs font-bold text-foreground leading-none">{studentMeta.regNo}</span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-xs text-muted-foreground/60 uppercase tracking-wider leading-none">Appl. No.</span>
+                  <span className="text-xs text-muted-foreground uppercase tracking-wider leading-none">Appl. No.</span>
                   <span className="text-xs font-bold text-foreground leading-none">{studentMeta.applNo}</span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-xs text-muted-foreground/60 uppercase tracking-wider leading-none">Campus</span>
+                  <span className="text-xs text-muted-foreground uppercase tracking-wider leading-none">Campus</span>
                   <span className="text-xs font-bold text-foreground leading-none">{studentMeta.campusCode}</span>
                 </div>
               </div>
@@ -354,19 +340,19 @@ export default function PaymentReceiptsPage() {
           )}
 
           {/* Overview Stats */}
-          <div className="bg-card/30 border border-border/10 p-5 rounded-xl space-y-5">
-            <div className="flex items-center gap-2 pb-2 border-b border-border/10">
+          <div className="bg-card/30 border border-border p-5 rounded-xl space-y-5">
+            <div className="flex items-center gap-2 pb-2 border-b border-border">
               <ReceiptIcon className="w-4 h-4 text-primary shrink-0" />
-              <h2 className="text-[10px] font-bold text-primary uppercase tracking-widest leading-none">Overview</h2>
+              <h2 className="text-xs font-bold text-primary uppercase tracking-widest leading-none">Overview</h2>
             </div>
             
             <div className="grid grid-cols-2 gap-4 py-2 text-center">
               <div>
-                <span className="text-[10px] text-muted-foreground/50 uppercase tracking-widest block leading-none mb-2">Receipts</span>
+                <span className="text-xs text-muted-foreground uppercase tracking-widest block leading-none mb-2">Receipts</span>
                 <span className="text-xl font-black text-foreground leading-none">{stats.count}</span>
               </div>
-              <div className="border-l border-border/10 pl-4">
-                <span className="text-[10px] text-muted-foreground/50 uppercase tracking-widest block leading-none mb-2">Latest Date</span>
+              <div className="border-l border-border pl-4">
+                <span className="text-xs text-muted-foreground uppercase tracking-widest block leading-none mb-2">Latest Date</span>
                 <span className="text-xs font-black text-foreground leading-none block pt-1 truncate">{stats.latestDate}</span>
               </div>
             </div>
@@ -374,7 +360,7 @@ export default function PaymentReceiptsPage() {
             <Separator className="bg-border/10" />
 
             <div className="text-center pt-2">
-              <span className="text-[10px] text-muted-foreground/50 uppercase tracking-widest block leading-none mb-2">Total Amount Paid</span>
+              <span className="text-xs text-muted-foreground uppercase tracking-widest block leading-none mb-2">Total Amount Paid</span>
               <span className="text-2xl font-black text-foreground leading-none tracking-tight block">
                 {formatINR(stats.totalPaid)}
               </span>

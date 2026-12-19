@@ -61,6 +61,11 @@ pub enum VtopRequest {
         form_params: Vec<(String, String)>,
         fallback_filename: String,
     },
+    GetBinary {
+        url: String,
+        headers: Vec<(&'static str, String)>,
+        fallback_filename: String,
+    },
 }
 
 /// Factory for creating standard VTOP requests with auth headers and CSRF tokens.
@@ -151,6 +156,22 @@ impl VtopRequestFactory {
                 ("Referer", format!("{VTOP_BASE_URL}/vtop/content")),
             ],
             form_params,
+            fallback_filename: fallback_filename.to_string(),
+        }
+    }
+
+    /// Creates an authenticated GET binary request (e.g. profile image).
+    pub fn create_get_binary_request(
+        endpoint: &str,
+        tokens: &AuthTokens,
+        fallback_filename: &str,
+    ) -> VtopRequest {
+        VtopRequest::GetBinary {
+            url: Self::endpoint_url(endpoint),
+            headers: vec![
+                ("Cookie", tokens.cookies.clone()),
+                ("Referer", format!("{VTOP_BASE_URL}/vtop/content")),
+            ],
             fallback_filename: fallback_filename.to_string(),
         }
     }

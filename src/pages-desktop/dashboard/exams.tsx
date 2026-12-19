@@ -92,14 +92,14 @@ function parseExamTime(examDate: Date, examTimeStr: string): Date {
   const d = new Date(examDate.getTime());
   const timeParts = examTimeStr.split("-");
   if (timeParts.length === 0) return d;
-  
+
   const startPart = timeParts[0].trim();
   const match = startPart.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?/i);
   if (match) {
     let hr = parseInt(match[1], 10);
     const min = parseInt(match[2], 10);
     const ampm = match[3]?.toUpperCase();
-    
+
     if (ampm === "PM" && hr !== 12) hr += 12;
     if (ampm === "AM" && hr === 12) hr = 0;
     d.setHours(hr, min, 0, 0);
@@ -124,8 +124,8 @@ function Sk({ className = "" }: { className?: string }) {
 
 function ExamCardSkeleton() {
   return (
-    <div className="flex items-start gap-4 md:gap-6 py-5 px-3 border border-transparent border-b border-border/20 last:border-b-0 animate-pulse">
-      <div className="w-[80px] shrink-0 flex flex-col items-end gap-1">
+    <div className="flex items-start gap-4 md:gap-6 py-5 px-3 border border-transparent border-b border-border last:border-b-0 animate-pulse">
+      <div className="w-20 shrink-0 flex flex-col items-end gap-1">
         <Sk className="h-4 w-12" />
         <Sk className="h-6 w-14" />
         <Sk className="h-3.5 w-10" />
@@ -160,7 +160,7 @@ function SidebarSkeleton() {
         </div>
       </div>
       <div className="space-y-4">
-        <Sk className="h-3.5 w-24 border-b border-border/10 pb-2 w-full" />
+        <Sk className="h-3.5 w-24 border-b border-border pb-2 w-full" />
         <div className="space-y-4">
           <div className="flex gap-8">
             {[...Array(2)].map((_, i) => (
@@ -170,7 +170,7 @@ function SidebarSkeleton() {
               </div>
             ))}
           </div>
-          <div className="space-y-1.5 pt-1 border-t border-border/10">
+          <div className="space-y-1.5 pt-1 border-t border-border">
             <Sk className="h-8 w-24" />
             <Sk className="h-3 w-16" />
           </div>
@@ -205,7 +205,10 @@ export default function ExamSchedulePage() {
   const groups = useMemo(() => groupsRaw || [], [groupsRaw]);
   const [selectedTab, setSelectedTab] = useState<string>("");
 
+  const [exporting, setExporting] = useState(false);
   const handleDownloadGroupIcs = async () => {
+    if (exporting) return;
+    setExporting(true);
     try {
       const icsContent = generateExamGroupIcs(activeSchedules);
       const filename = `${formatExamTypeLabel(selectedTab).replace(/\s+/g, "_")}_Exam_Schedule.ics`;
@@ -215,6 +218,8 @@ export default function ExamSchedulePage() {
       });
     } catch (e) {
       console.error("Failed to save calendar file", e);
+    } finally {
+      setExporting(false);
     }
   };
 
@@ -294,7 +299,7 @@ export default function ExamSchedulePage() {
 
     const { exam, targetDate } = futureExams[0];
     const diffMs = Math.max(0, targetDate.getTime() - currentTime.getTime());
-    
+
     const days = Math.floor(diffMs / (1000 * 60 * 60 * 24));
     const hours = Math.floor((diffMs % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
     const minutes = Math.floor((diffMs % (1000 * 60 * 60)) / (1000 * 60));
@@ -354,22 +359,18 @@ export default function ExamSchedulePage() {
   }, [activeSchedules, currentTime]);
 
   // Layout wrapper shell
-  const shell = (children: React.ReactNode) => (
-    <>{children}</>
-  );
-
-  if (authLoading || (loading && groups.length === 0)) return shell(
-    <div className="w-full xl:h-[calc(100vh-10rem)] xl:flex xl:flex-col xl:overflow-hidden space-y-6">
-      <div className="flex justify-between pb-6 border-b border-border/40 shrink-0">
+  if (authLoading || (loading && groups.length === 0)) return (
+    <div role="status" aria-label="Loading page" aria-busy="true" className="desk-loading w-full space-y-6">
+      <div className="flex justify-between pb-6 border-b border-border shrink-0">
         <div className="space-y-2"><Sk className="h-7 w-36" /><Sk className="h-3 w-52" /></div>
       </div>
-      <div className="shrink-0 flex gap-4 border-b border-border/20 pb-2">
+      <div className="shrink-0 flex gap-4 border-b border-border pb-2">
         <Sk className="h-10 w-24 rounded" />
         <Sk className="h-10 w-24 rounded" />
         <Sk className="h-10 w-24 rounded" />
       </div>
-      <div className="grid grid-cols-1 xl:grid-cols-[280px_1fr] gap-8 items-start min-h-0 flex-1 xl:overflow-hidden pt-4">
-        <div className="hidden xl:block xl:space-y-8 xl:h-full xl:overflow-y-auto no-scrollbar pb-6 pr-2 xl:w-[280px]">
+      <div className="grid grid-cols-1 xl:grid-cols-[1fr_2.25fr] gap-8 items-start min-h-0 flex-1 xl:overflow-hidden pt-4">
+        <div className="hidden xl:block xl:space-y-8 xl:h-full xl:overflow-y-auto no-scrollbar pb-6 pr-2 ">
           <SidebarSkeleton />
         </div>
         <div className="xl:h-full xl:overflow-y-auto no-scrollbar pb-6 pr-2 space-y-3 w-full">
@@ -382,22 +383,22 @@ export default function ExamSchedulePage() {
   const isNotReleased = error?.includes("Could not find exam schedule table");
 
   if (error && groups.length === 0 && !isNotReleased) {
-    return shell(
+    return (
       <div className="flex h-full items-center justify-center">
         <ErrorDisplay message={error} onRetry={load} />
       </div>
     );
   }
 
-  return shell(
-    <div className="w-full xl:h-[calc(100vh-10rem)] xl:flex xl:flex-col xl:overflow-hidden space-y-6">
+  return (
+    <div className="desk-page">
       {error && !isNotReleased && (
-        <div className="flex items-center justify-between p-3 bg-destructive/10 border border-destructive/20 text-destructive text-xs rounded-md gap-4 shrink-0">
+        <div className="flex items-center justify-between p-3 bg-destructive/10 border border-destructive/20 text-danger-text text-xs rounded-md gap-4 shrink-0">
           <div className="flex items-center gap-2 min-w-0">
             <span className="w-1.5 h-1.5 rounded-full bg-destructive animate-pulse shrink-0" />
             <span className="truncate">Sync failed: {error} (Viewing cached data)</span>
           </div>
-          <button 
+          <button
             onClick={load}
             className="text-xs uppercase font-bold tracking-wider hover:underline focus:outline-none shrink-0"
           >
@@ -405,9 +406,9 @@ export default function ExamSchedulePage() {
           </button>
         </div>
       )}
-      
+
       {/* ── Header ─────────────────────────────────────────────────────────── */}
-      <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-border/20 shrink-0">
+      <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-border shrink-0">
         <div>
           <h1 className="text-xl font-bold tracking-tight text-foreground flex items-center gap-2">My Exams</h1>
           <p className="text-xs text-muted-foreground mt-0.5">Your exam schedule at a glance</p>
@@ -415,8 +416,8 @@ export default function ExamSchedulePage() {
         {activeSchedules.some((s) => parseDateStr(s.examDate) !== null) && (
           <Button
             variant="outline"
-            onClick={handleDownloadGroupIcs}
-            className="rounded-md h-8 text-xs font-semibold gap-1.5 cursor-pointer bg-muted/10 border-border/20 shrink-0"
+            onClick={handleDownloadGroupIcs} disabled={exporting || loading} aria-busy={exporting}
+            className="rounded-md h-8 text-xs font-semibold gap-1.5 cursor-pointer bg-muted/10 border-border shrink-0"
           >
             <CalendarRange className="size-3.5 text-primary shrink-0" />
             <span>Export {formatExamTypeLabel(selectedTab)} Schedule</span>
@@ -426,13 +427,13 @@ export default function ExamSchedulePage() {
 
       {/* ── Exam Tabs selector (Premium Horizontal Tab Bar) ───────────────── */}
       {groups.length > 0 && (
-        <div className="border-b border-border/20 pb-2 shrink-0 flex gap-6 overflow-x-auto no-scrollbar">
+        <div className="desk-switcher border-b border-border pb-2 shrink-0 flex gap-6 overflow-x-auto no-scrollbar">
           {tabsList.map((tab) => {
             const active = selectedTab === tab.id;
             return (
               <button
                 key={tab.id}
-                onClick={() => setSelectedTab(tab.id)}
+                aria-pressed={active} onClick={() => setSelectedTab(tab.id)}
                 className={`relative pb-3 flex flex-col items-start cursor-pointer transition-colors duration-200 shrink-0 ${
                   active ? "text-primary" : "text-muted-foreground hover:text-foreground"
                 }`}
@@ -440,7 +441,7 @@ export default function ExamSchedulePage() {
                 <div className="flex items-center gap-2">
                   <span className="text-sm font-bold tracking-wider">{tab.label}</span>
                 </div>
-                <span className="text-xs font-semibold mt-1 leading-none opacity-60">
+                <span className="text-xs font-semibold mt-1 leading-none">
                   {tab.range}
                 </span>
 
@@ -448,7 +449,7 @@ export default function ExamSchedulePage() {
                 {active && (
                   <motion.div
                     layoutId="activeExamTabUnderline"
-                    className="absolute bottom-0 left-0 right-0 h-[2px] bg-primary rounded-full"
+                    className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary rounded-full"
                     transition={{ type: "spring", stiffness: 350, damping: 30 }}
                   />
                 )}
@@ -461,7 +462,7 @@ export default function ExamSchedulePage() {
       {/* ── Main Split View ────────────────────────────────────────────────── */}
       {isNotReleased ? (
         <div className="flex-1 flex flex-col items-center justify-center py-20 gap-3 text-center">
-          <div className="w-12 h-12 rounded-full bg-muted/30 flex items-center justify-center mx-auto mb-2 border border-border/10">
+          <div className="w-12 h-12 rounded-full bg-muted/30 flex items-center justify-center mx-auto mb-2 border border-border">
             <CalendarRange className="w-6 h-6 text-primary/70" />
           </div>
           <div className="space-y-1.5">
@@ -472,17 +473,17 @@ export default function ExamSchedulePage() {
           </div>
         </div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-[280px_1fr] gap-8 items-start min-h-0 flex-1 lg:overflow-hidden pt-2">
-        
+        <div className="desk-exam-layout grid grid-cols-1 gap-4 items-start">
+
         {/* ── Left Sidebar (Sticky details) ────────────────────────────────── */}
-        <div className="w-full lg:w-[280px] shrink-0 lg:h-full lg:overflow-y-auto no-scrollbar pb-6 space-y-6 lg:block">
+        <div className="desk-exam-info w-full  space-y-6 lg:block">
           {loading && activeSchedules.length === 0 ? (
             <SidebarSkeleton />
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-1 gap-6 w-full">
+            <div className="desk-exam-overview grid grid-cols-1 md:grid-cols-2 lg:grid-cols-1 gap-6 w-full">
               {/* Quick Overview Stats */}
               <div className="space-y-4">
-                <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground border-b border-border/10 pb-2">Quick Overview</p>
+                <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground border-b border-border pb-2">Quick Overview</p>
                 <div className="space-y-4">
                   <div className="grid grid-cols-2 gap-4">
                     {[
@@ -491,13 +492,13 @@ export default function ExamSchedulePage() {
                     ].map(({ label, val }) => (
                       <div key={label} className="space-y-1">
                         <p className="font-bold text-foreground text-3xl leading-none">{val}</p>
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground/60 leading-tight">{label}</p>
+                        <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground leading-tight">{label}</p>
                       </div>
                     ))}
                   </div>
-                  <div className="space-y-1 pt-3 border-t border-border/10">
+                  <div className="space-y-1 pt-3 border-t border-border">
                     <p className="font-bold text-foreground text-3xl leading-none">{tabStats.span}</p>
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground/60 leading-tight">Total Exam Span</p>
+                    <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground leading-tight">Total Exam Span</p>
                   </div>
                 </div>
               </div>
@@ -505,7 +506,7 @@ export default function ExamSchedulePage() {
               {/* Next Exam Countdown (Minimalist, borderless layout) */}
               {nextExamInfo ? (
                 <div className="space-y-4">
-                  <div className="flex items-center justify-between border-b border-border/10 pb-2">
+                  <div className="flex items-center justify-between border-b border-border pb-2">
                     <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground flex items-center gap-1.5">
                       <Clock className="w-3.5 h-3.5" /> Next Exam
                     </p>
@@ -515,25 +516,25 @@ export default function ExamSchedulePage() {
                       {nextExamInfo.exam.courseCode}
                     </span>
                     <p className="text-base font-bold text-foreground leading-snug">{nextExamInfo.exam.courseTitle}</p>
-                    
+
                     <div className="space-y-2 text-sm text-muted-foreground pt-1">
                       <div className="flex items-center gap-2">
-                        <Calendar className="w-4 h-4 text-muted-foreground/60" />
+                        <Calendar className="w-4 h-4 text-muted-foreground" />
                         <span className="font-semibold text-foreground">{nextExamInfo.dateFormatted}</span>
                       </div>
                       <div className="flex items-center gap-2">
-                        <MapPin className="w-4 h-4 text-muted-foreground/60" />
+                        <MapPin className="w-4 h-4 text-muted-foreground" />
                         <span className="font-medium">{nextExamInfo.exam.venue || "TBA"}</span>
                       </div>
                       <div className="flex items-center gap-2">
-                        <User className="w-4 h-4 text-muted-foreground/60" />
+                        <User className="w-4 h-4 text-muted-foreground" />
                         <span className="font-medium">Seat {nextExamInfo.exam.seatNo && nextExamInfo.exam.seatNo !== "-" ? nextExamInfo.exam.seatNo : "TBA"} {nextExamInfo.exam.seatLocation && nextExamInfo.exam.seatLocation !== "-" && `(${nextExamInfo.exam.seatLocation})`}</span>
                       </div>
                     </div>
                   </div>
 
                   {/* Countdown Digits */}
-                  <div className="border border-border/20 rounded-md p-4 space-y-2.5 text-center">
+                  <div className="border border-border rounded-md p-4 space-y-2.5 text-center">
                     <span className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Starts in</span>
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 sm:gap-1 pt-1">
                       {[
@@ -546,7 +547,7 @@ export default function ExamSchedulePage() {
                           <span className="text-2xl font-bold text-primary leading-none">
                             {String(val).padStart(2, "0")}
                           </span>
-                          <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground mt-2">
+                          <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mt-2">
                             {label}
                           </span>
                           {idx < 3 && (
@@ -559,10 +560,10 @@ export default function ExamSchedulePage() {
                 </div>
               ) : (
                 <div className="space-y-3">
-                  <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground border-b border-border/10 pb-2">Next Exam</p>
+                  <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground border-b border-border pb-2">Next Exam</p>
                   <div className="flex items-center gap-3 py-1">
                     <div className="p-2 rounded-md bg-muted shrink-0">
-                      <Calendar className="w-4 h-4 text-muted-foreground/60" />
+                      <Calendar className="w-4 h-4 text-muted-foreground" />
                     </div>
                     <div>
                       <p className="text-base font-bold text-foreground">No upcoming exams</p>
@@ -573,7 +574,7 @@ export default function ExamSchedulePage() {
               )}
 
               {/* Important note */}
-              <div className="p-4 rounded-md bg-destructive/[0.03] border border-destructive/10 text-xs leading-relaxed text-destructive/80 space-y-2 md:col-span-2 lg:col-span-1">
+              <div className="p-4 rounded-md bg-destructive/[0.03] border border-destructive/10 text-xs leading-relaxed text-danger-text space-y-2 md:col-span-2 lg:col-span-1">
                 <div className="flex items-center gap-1.5 font-bold uppercase tracking-widest">
                   <AlertCircle className="w-4 h-4 shrink-0" /> Note
                 </div>
@@ -586,8 +587,8 @@ export default function ExamSchedulePage() {
         </div>
 
         {/* ── Right Content: Chronological Timeline ────────────────────────── */}
-        <div className="lg:h-full lg:overflow-y-auto no-scrollbar pb-6 pr-2 space-y-4 w-full">
-          <div className="flex items-center justify-between pb-3 border-b border-border/20 shrink-0">
+        <div className="desk-sheet  space-y-4 w-full">
+          <div className="flex items-center justify-between pb-3 border-b border-border shrink-0">
             <div>
               <h2 className="text-base font-bold text-foreground tracking-tight">Exam Schedule ({formatExamTypeLabel(selectedTab)})</h2>
               <p className="text-xs text-muted-foreground mt-0.5">Exam Reporting Time : {selectedTab.toUpperCase().includes("FAT") ? "30" : "15"} minutes before schedule</p>
@@ -607,7 +608,7 @@ export default function ExamSchedulePage() {
               </div>
             ) : activeSchedules.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-20 gap-3 text-center">
-                <FileText className="w-8 h-8 text-muted-foreground/20" />
+                <FileText className="w-8 h-8 text-muted-foreground" />
                 <div>
                   <p className="text-sm font-bold text-foreground">No exam schedules loaded</p>
                   <p className="text-xs text-muted-foreground mt-1">Select a semester or check VTOP records.</p>
@@ -619,7 +620,7 @@ export default function ExamSchedulePage() {
                   {activeSchedules.map((item, idx) => {
                     const examDate = parseDateStr(item.examDate);
                     const isScheduled = examDate !== null;
-                    
+
                     // Formatted Date Bubbles
                     const dayNum = isScheduled ? examDate.getDate() : "TBA";
                     const weekDayStr = isScheduled ? examDate.toLocaleString("en-US", { weekday: "short" }).toUpperCase() : "";
@@ -642,8 +643,8 @@ export default function ExamSchedulePage() {
                               {/* Line separator */}
                               <div className="absolute inset-x-0 border-t border-dashed border-border" />
                               {/* Pill */}
-                              <div className="relative z-10 bg-card border border-border/60 text-muted-foreground text-xs font-bold uppercase tracking-widest px-3 py-1 rounded-full flex items-center gap-1.5 shadow-sm">
-                                <Info className="w-3.5 h-3.5 text-muted-foreground/75" />
+                              <div className="relative z-10 bg-card border border-border text-muted-foreground text-xs font-bold uppercase tracking-widest px-3 py-1 rounded-full flex items-center gap-1.5 shadow-sm">
+                                <Info className="w-3.5 h-3.5 text-muted-foreground" />
                                 <span>{gapDays} {gapDays === 1 ? "Day" : "Days"} Gap</span>
                               </div>
                             </div>
@@ -654,17 +655,17 @@ export default function ExamSchedulePage() {
 
                     return (
                       <div key={`${item.courseCode}-${idx}`} className="space-y-1">
-                        <div className="p-3.5 bg-background/50 backdrop-blur-xl border border-border/20 rounded-xl shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 hover:bg-muted/15 transition-all duration-150">
+                        <div className="p-3.5 bg-background/50 backdrop-blur-xl border border-border rounded-xl shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 hover:bg-muted/15 transition-all duration-150">
                           {/* Left Column: Date bubble & Info */}
                           <div className="flex items-start sm:items-center gap-3.5 min-w-0 flex-1">
-                            <div className="w-11 h-11 rounded-lg flex flex-col items-center justify-center shrink-0 border border-border/20 bg-muted/20 text-foreground/80">
+                            <div className="w-11 h-11 rounded-lg flex flex-col items-center justify-center shrink-0 border border-border bg-muted/20 text-foreground">
                               {isScheduled ? (
                                 <>
                                   <span className="text-sm font-bold leading-none">{dayNum}</span>
-                                  <span className="text-[10px] font-bold uppercase leading-none mt-0.5 tracking-wider">{weekDayStr}</span>
+                                  <span className="text-xs font-bold uppercase leading-none mt-0.5 tracking-wider">{weekDayStr}</span>
                                 </>
                               ) : (
-                                <span className="text-xs font-bold text-muted-foreground/70">TBA</span>
+                                <span className="text-xs font-bold text-muted-foreground">TBA</span>
                               )}
                             </div>
 
@@ -673,11 +674,11 @@ export default function ExamSchedulePage() {
                                 <span className="text-xs font-bold tracking-widest text-primary uppercase leading-none">
                                   {item.courseCode}
                                 </span>
-                                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded leading-none bg-primary/10 text-primary">
+                                <span className="text-xs font-bold px-1.5 py-0.5 rounded leading-none bg-primary/10 text-primary">
                                   {item.courseType}
                                 </span>
                                 {item.slot && (
-                                  <span className="font-mono text-[10px] font-semibold text-muted-foreground bg-muted/60 px-1.5 py-0.5 rounded leading-none">
+                                  <span className="font-mono text-xs font-semibold text-muted-foreground bg-muted/60 px-1.5 py-0.5 rounded leading-none">
                                     {item.slot}
                                   </span>
                                 )}
@@ -685,7 +686,7 @@ export default function ExamSchedulePage() {
                               <h4 className="text-sm font-bold text-foreground truncate sm:whitespace-normal sm:line-clamp-2 leading-snug">
                                 {item.courseTitle}
                               </h4>
-                              <div className="flex items-center gap-4 text-xs text-muted-foreground/80 font-medium pt-0.5 truncate">
+                              <div className="flex items-center gap-4 text-xs text-muted-foreground font-medium pt-0.5 truncate">
                                 <span className="flex items-center gap-1 shrink-0">
                                   <Clock className="w-3.5 h-3.5 text-primary/70 shrink-0" />
                                   <span>{displayExamTime}</span>
@@ -699,8 +700,8 @@ export default function ExamSchedulePage() {
                           </div>
 
                           {/* Right Column: Seat & Export details */}
-                          <div className="flex items-center justify-between sm:justify-end gap-3 border-t border-border/10 sm:border-0 pt-2 sm:pt-0 pl-14 sm:pl-0 shrink-0">
-                            <span className="text-xs font-semibold text-muted-foreground/80 leading-none">
+                          <div className="flex items-center justify-between sm:justify-end gap-3 border-t border-border sm:border-0 pt-2 sm:pt-0 pl-14 sm:pl-0 shrink-0">
+                            <span className="text-xs font-semibold text-muted-foreground leading-none">
                               {displaySeatNo}
                             </span>
                             {isScheduled && <SingleExamExportModal entry={item} />}

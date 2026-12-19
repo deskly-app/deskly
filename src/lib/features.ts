@@ -436,6 +436,22 @@ export async function getStudentProfile(): Promise<ApiResult<ProfileData>> {
     }
 }
 
+export async function getStudentProfileImage(
+    registerNumber?: string
+): Promise<{ success: boolean; dataUrl?: string; error?: string }> {
+    try {
+        return await invoke<{ success: boolean; dataUrl?: string; error?: string }>(
+            "profile_get_student_image",
+            { registerNumber }
+        );
+    } catch (err: unknown) {
+        return {
+            success: false,
+            error: err instanceof Error ? err.message : String(err),
+        };
+    }
+}
+
 export async function getGradesHistory(): Promise<ApiResult<StudentHistoryData>> {
     try {
         return await invoke<ApiResult<StudentHistoryData>>("grades_get_history");

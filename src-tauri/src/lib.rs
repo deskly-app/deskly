@@ -79,6 +79,7 @@ pub fn run() {
             timetable::timetable_get_courses,
             timetable::timetable_get_weekly,
             profile::profile_get_student_profile,
+            profile::profile_get_student_image,
             grades::grades_get_history,
             grades::grades_get_student_grade_view,
             feedback::feedback_get_status,

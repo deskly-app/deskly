@@ -50,7 +50,7 @@ interface AttendanceFaculty { id: string; name: string; school: string; }
 interface AttendanceRecord {
   slNo: number; classId: string; courseCode: string; courseTitle: string;
   courseType: string; slot: string; faculty: AttendanceFaculty;
-  attendanceType: string; registrationDate: string; attendanceDate: string;
+  attendanceType: string;
   attendedClasses: number; totalClasses: number; attendancePercentage: number; status: string;
 }
 interface AttendanceResponse { success: boolean; data?: AttendanceRecord[]; semesterId?: string; error?: string; }
@@ -75,7 +75,7 @@ function Sk({ className = "" }: { className?: string }) {
 }
 function CardSkeleton() {
   return (
-    <div className="flex flex-col sm:flex-row sm:items-center gap-4 py-4 px-3 border-b border-border/10 last:border-b-0 animate-pulse">
+    <div className="flex flex-col sm:flex-row sm:items-center gap-4 py-4 px-3 border-b border-border last:border-b-0 animate-pulse">
       <div className="w-full sm:w-24 shrink-0 flex sm:flex-col justify-between sm:justify-center gap-1">
         <Sk className="h-3.5 w-16" />
         <Sk className="h-3 w-10" />
@@ -85,7 +85,7 @@ function CardSkeleton() {
           <div className="flex gap-2">
             <Sk className="h-3.5 w-16" /><Sk className="h-3.5 w-12 rounded" />
           </div>
-          <Sk className="h-4 w-full max-w-[220px]" />
+          <Sk className="h-4 w-full max-w-56" />
           <Sk className="h-3 w-32" />
         </div>
         <Sk className="h-8 w-12 shrink-0 rounded" />
@@ -105,7 +105,7 @@ function SidebarSkeleton() {
           </div>
         </div>
       </div>
-      <div className="space-y-4 pt-4 border-t border-border/10">
+      <div className="space-y-4 pt-4 border-t border-border">
         <Sk className="h-3.5 w-28" />
         <div className="grid grid-cols-2 gap-4">
           {[...Array(4)].map((_,i) => (
@@ -130,21 +130,21 @@ function attHint(attended: number, total: number) {
 
 function AttPill({ att }: { att: AttendanceRecord }) {
   const p = att.attendancePercentage;
-  const textCls = p >= 75 ? "text-emerald-500" : "text-destructive";
-  const barCls  = p >= 75 ? "bg-emerald-500" : "bg-destructive";
+  const textCls = p >= 75 ? "text-success" : "text-danger-text";
+  const barCls  = p >= 75 ? "bg-success" : "bg-destructive";
   const h = attHint(att.attendedClasses, att.totalClasses);
   return (
-    <div className="flex flex-col items-end gap-1.5 min-w-[56px] sm:min-w-[72px]">
+    <div className="flex flex-col items-end gap-1.5 min-w-14 sm:min-w-18">
       <span className={`text-base sm:text-lg font-bold leading-none ${textCls}`}>{p}%</span>
       <div className="w-12 sm:w-16 h-1 bg-muted rounded-full overflow-hidden">
         <div className={`h-full rounded-full ${barCls}`} style={{ width: `${Math.min(p,100)}%` }} />
       </div>
-      <span className="text-[10px] sm:text-xs text-muted-foreground font-medium leading-none">
+      <span className="text-xs sm:text-xs text-muted-foreground font-medium leading-none">
         {att.attendedClasses}/{att.totalClasses}
       </span>
       {h && (
-        <span className={`text-[10px] sm:text-xs font-semibold whitespace-nowrap leading-none mt-0.5 ${
-          h.type === "need" ? "text-destructive" : "text-emerald-500"
+        <span className={`text-xs sm:text-xs font-semibold whitespace-nowrap leading-none mt-0.5 ${
+          h.type === "need" ? "text-danger-text" : "text-success"
         }`}>
           {h.type === "need" ? `↑ ${h.count} to attend` : `↓ ${h.count} can skip`}
         </span>
@@ -197,7 +197,7 @@ export default function TimetablePage() {
   });
   const attendance = attendanceRaw || [];
 
-  const loading = timetableLoading || attendanceLoading;
+  const loading = timetableLoading;
   const error = timetableError;
   const [now, setNow] = useState(() => new Date());
 
@@ -271,13 +271,13 @@ export default function TimetablePage() {
   const isScheduleEmpty = Object.values(schedule).every(arr => arr.length === 0);
   if (authLoading || (loading && isScheduleEmpty)) {
     return (
-      <div className="w-full space-y-6 pb-10">
-        <div className="flex items-center justify-between pb-6 border-b border-border/10">
+      <div role="status" aria-label="Loading page" aria-busy="true" className="desk-loading w-full space-y-6 pb-10">
+        <div className="flex items-center justify-between pb-6 border-b border-border">
           <div className="space-y-2"><Sk className="h-6 w-32" /><Sk className="h-3 w-48" /></div>
           <Sk className="h-8 w-24 rounded" />
         </div>
         <div className="grid grid-cols-7 gap-2">{[...Array(7)].map((_,i) => <Sk key={i} className="h-12 w-full" />)}</div>
-        <div className="grid grid-cols-1 xl:grid-cols-[1fr_300px] gap-8 items-start">
+        <div className="desk-week-layout grid grid-cols-1 gap-4 items-start">
           <div className="space-y-2">{[...Array(4)].map((_,i) => <CardSkeleton key={i} />)}</div>
           <SidebarSkeleton />
         </div>
@@ -298,9 +298,9 @@ export default function TimetablePage() {
   const focusedLabel = classStatus.cur ? "In Progress" : classStatus.nxt ? "Up Next" : null;
 
   return (
-    <div className="w-full space-y-6 pb-10">
+    <div className="desk-page">
       {error && (
-        <div className="flex items-center justify-between p-3 bg-destructive/10 border border-destructive/20 text-destructive text-xs rounded-md gap-4 shrink-0">
+        <div className="flex items-center justify-between p-3 bg-destructive/10 border border-destructive/20 text-danger-text text-xs rounded-md gap-4 shrink-0">
           <div className="flex items-center gap-2 min-w-0">
             <span className="w-1.5 h-1.5 rounded-full bg-destructive animate-pulse shrink-0" />
             <span className="truncate">Sync failed: {error} (Viewing cached data)</span>
@@ -312,7 +312,7 @@ export default function TimetablePage() {
       )}
 
       {/* ── Header ── */}
-      <header className="flex flex-wrap sm:items-center justify-between gap-4 pb-6 border-b border-border/10">
+      <header className="flex flex-wrap sm:items-center justify-between gap-4 pb-6 border-b border-border">
         <div>
           <h1 className="text-xl font-bold tracking-tight text-foreground">My Timetable</h1>
           <p className="text-xs text-muted-foreground mt-0.5">Weekly schedule with attendance</p>
@@ -323,26 +323,27 @@ export default function TimetablePage() {
       </header>
 
       {/* ── Day tabs: scrollable flex row, no dot indicators at all ── */}
-      <div className="border-b border-border/10 pb-3">
+      <div className="desk-week border-b border-border pb-3">
         <div className="flex items-center gap-2 overflow-x-auto no-scrollbar w-full py-1 snap-x snap-mandatory">
           {weekDays.map((d, i) => {
             const active = selectedDay === i;
             return (
               <button
                 key={d.full}
+                aria-pressed={active}
                 onClick={() => setSelectedDay(i)}
-                className={`relative flex flex-col items-center gap-1 py-2 px-3 rounded-md cursor-pointer transition-colors duration-200 shrink-0 snap-center min-w-[64px] flex-1 ${
+                className={`relative flex flex-col items-center gap-1 py-2 px-3 rounded-md cursor-pointer transition-colors duration-200 shrink-0 snap-center min-w-0 flex-1 ${
                   active ? "text-primary font-semibold" : "text-muted-foreground hover:text-foreground"
                 }`}
               >
-                <span className={`text-[10px] sm:text-xs font-semibold uppercase tracking-wider ${active ? "opacity-90" : "opacity-55"}`}>
+                <span className={`text-xs sm:text-xs font-semibold uppercase tracking-wider ${active ? "opacity-90" : "opacity-55"}`}>
                   {d.name}
                 </span>
                 <span className="text-lg sm:text-xl font-bold leading-none">{d.num}</span>
                 {active && (
                   <motion.div
                     layoutId="activeDayTab"
-                    className="absolute bottom-0 h-[2px] bg-primary rounded-full"
+                    className="absolute bottom-0 h-0.5 bg-primary rounded-full"
                     style={{ left: "15%", right: "15%" }}
                     transition={{ type: "spring", stiffness: 350, damping: 30 }}
                   />
@@ -354,11 +355,11 @@ export default function TimetablePage() {
       </div>
 
       {/* ── Main content grid: stacks below on small/medium/laptop, sidebar on right at xl+ ── */}
-      <div className="grid grid-cols-1 xl:grid-cols-[1fr_300px] gap-8 items-start">
-        
+      <div className="desk-week-layout grid grid-cols-1 gap-4 items-start">
+
         {/* Left schedule list */}
-        <div className="space-y-4 min-w-0 w-full">
-          <div className="flex items-center justify-between pb-3 border-b border-border/10">
+        <div className="desk-sheet space-y-4 min-w-0 w-full">
+          <div className="flex items-center justify-between pb-3 border-b border-border">
             <div>
               <h2 className="text-lg font-semibold text-foreground tracking-tight">{weekDays[selectedDay].full}</h2>
               <p className="text-xs text-muted-foreground mt-0.5">
@@ -377,7 +378,7 @@ export default function TimetablePage() {
               <div className="space-y-2">{[...Array(5)].map((_,i) => <CardSkeleton key={i} />)}</div>
             ) : daySchedule.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-20 gap-3 text-center">
-                <Calendar className="w-8 h-8 text-muted-foreground/20" />
+                <Calendar className="w-8 h-8 text-muted-foreground" />
                 <div>
                   <p className="text-sm font-bold text-foreground">No classes scheduled</p>
                   <p className="text-xs text-muted-foreground mt-1">Enjoy your day off!</p>
@@ -387,18 +388,19 @@ export default function TimetablePage() {
               <div className="divide-y divide-border/10">
                 {daySchedule.map((item, idx) => {
                   const isLab = item.courseType?.toLowerCase().includes("lab") || item.slot?.startsWith("L");
-                  const isNow = classStatus.cur?.courseCode === item.courseCode && classStatus.cur?.slot === item.slot;
+                  const isNow = selectedDay === todayIdx() && classStatus.cur === item;
                   const att = getAtt(item.courseCode, item.slot);
 
                   return (
                     <div
                       key={`${item.courseCode}-${item.slot}-${idx}`}
+                      data-current={isNow}
                       className={`flex flex-col sm:flex-row gap-3 sm:gap-6 py-4 px-3 sm:px-4 rounded-md transition-all duration-200 border border-transparent ${
                         isNow ? "bg-primary/[0.03] border-primary/15" : "hover:bg-muted/10"
                       }`}
                     >
                       {/* Time: horizontal wrap on mobile, vertical stacked on desktop */}
-                      <div className="flex sm:flex-col items-baseline sm:items-start justify-between sm:justify-center gap-1 shrink-0 w-full sm:w-24 pb-2 sm:pb-0 border-b sm:border-b-0 border-border/10 text-left">
+                      <div className="flex sm:flex-col items-baseline sm:items-start justify-between sm:justify-center gap-1 shrink-0 w-full sm:w-24 pb-2 sm:pb-0 border-b sm:border-b-0 border-border text-left">
                         <span className="text-sm font-bold text-foreground leading-none">{item.startTime}</span>
                         <span className="text-xs text-muted-foreground font-medium leading-none sm:mt-1.5">{item.endTime}</span>
                       </div>
@@ -407,14 +409,14 @@ export default function TimetablePage() {
                       <div className="flex-grow min-w-0 flex flex-row items-center justify-between gap-4 w-full">
                         <div className="space-y-1.5 flex-grow min-w-0">
                           {/* Course code, type, slot */}
-                          <div className="flex items-center gap-1.5 text-xs text-muted-foreground/60 flex-wrap">
+                          <div className="flex items-center gap-1.5 text-xs text-muted-foreground flex-wrap">
                             <span className="font-bold text-foreground uppercase tracking-wider">{item.courseCode}</span>
                             <span>·</span>
                             <span className="uppercase">{isLab ? "Lab" : "Theory"}</span>
                             <span>·</span>
-                            <span className="font-semibold uppercase text-foreground/80">{item.slot}</span>
+                            <span className="font-semibold uppercase text-foreground">{item.slot}</span>
                             {isNow && (
-                              <span className="flex items-center gap-1 text-[10px] font-bold text-primary bg-primary/10 px-2 py-0.5 rounded-full leading-none ml-1">
+                              <span className="flex items-center gap-1 text-xs font-bold text-primary bg-primary/10 px-2 py-0.5 rounded-full leading-none ml-1">
                                 <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse" />Ongoing
                               </span>
                             )}
@@ -425,14 +427,14 @@ export default function TimetablePage() {
                           </p>
 
                           {/* Venue & Faculty */}
-                          <div className="flex items-center gap-3.5 text-xs text-muted-foreground/50 font-medium flex-wrap pt-0.5">
+                          <div className="flex items-center gap-3.5 text-xs text-muted-foreground font-medium flex-wrap pt-0.5">
                             <span className="flex items-center gap-1">
                               <MapPin className="w-3.5 h-3.5 shrink-0 opacity-70" />
-                              <span className="truncate max-w-[120px]">{item.venue || "TBA"}</span>
+                              <span className="truncate max-w-32">{item.venue || "TBA"}</span>
                             </span>
                             <span className="flex items-center gap-1">
                               <User className="w-3.5 h-3.5 shrink-0 opacity-70" />
-                              <span className="truncate max-w-[120px]" title={item.faculty}>{item.faculty || "TBA"}</span>
+                              <span className="truncate max-w-32" title={item.faculty}>{item.faculty || "TBA"}</span>
                             </span>
                           </div>
                         </div>
@@ -440,7 +442,7 @@ export default function TimetablePage() {
                         {/* Export & attendance pill */}
                         <div className="shrink-0 flex items-center gap-3 sm:gap-4 self-center">
                           <SingleCourseExportModal entry={item} dayDate={weekDays[selectedDay].date} />
-                          {att ? <AttPill att={att} /> : <div className="w-12 sm:w-16 shrink-0" />}
+                          {att ? <AttPill att={att} /> : attendanceLoading ? <Sk className="h-7 w-14" /> : null}
                         </div>
                       </div>
                     </div>
@@ -452,23 +454,23 @@ export default function TimetablePage() {
         </div>
 
         {/* Right sidebar: stacks below on small/medium/laptop, sticky on xl+ */}
-        <div className="w-full xl:w-[300px] shrink-0 space-y-6 pt-6 xl:pt-0 xl:border-l xl:border-border/10 xl:pl-8 xl:sticky xl:top-6">
+        <div className="desk-sheet desk-week-info w-full space-y-6">
           {loading ? <SidebarSkeleton /> : (
             <>
               {/* Live Status */}
               {focusedLabel && focused && (
                 <div className="space-y-3">
-                  <div className="flex items-center justify-between border-b border-border/10 pb-2">
-                    <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground/45">{focusedLabel}</p>
+                  <div className="flex items-center justify-between border-b border-border pb-2">
+                    <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground">{focusedLabel}</p>
                     {classStatus.cur && (
-                      <span className="flex items-center gap-1 text-[10px] font-bold text-primary bg-primary/10 px-2 py-0.5 rounded-full">
+                      <span className="flex items-center gap-1 text-xs font-bold text-primary bg-primary/10 px-2 py-0.5 rounded-full">
                         <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse" />Ongoing
                       </span>
                     )}
                   </div>
                   <div className="border-l-2 border-primary pl-4 py-1.5 space-y-2.5">
                     <div>
-                      <p className="text-[10px] font-bold text-primary tracking-wider uppercase">{focused.courseCode}</p>
+                      <p className="text-xs font-bold text-primary tracking-wider uppercase">{focused.courseCode}</p>
                       <p className="text-sm font-semibold text-foreground leading-snug">{focused.courseTitle}</p>
                     </div>
                     <div className="space-y-2 text-xs text-muted-foreground pt-1">
@@ -491,8 +493,8 @@ export default function TimetablePage() {
                     const a = getAtt(focused.courseCode, focused.slot);
                     if (!a) return null;
                     const p = a.attendancePercentage;
-                    const barCls = p >= 75 ? "bg-emerald-500" : "bg-destructive";
-                    const txtCls = p >= 75 ? "text-emerald-500" : "text-destructive";
+                    const barCls = p >= 75 ? "bg-success" : "bg-destructive";
+                    const txtCls = p >= 75 ? "text-success" : "text-danger-text";
                     const hint = attHint(a.attendedClasses, a.totalClasses);
                     return (
                       <div className="pl-4 pt-1 space-y-2">
@@ -503,7 +505,7 @@ export default function TimetablePage() {
                           <span className={`text-xs font-bold shrink-0 ${txtCls}`}>{p}% · {a.attendedClasses}/{a.totalClasses}</span>
                         </div>
                         {hint && (
-                          <p className={`text-[10px] font-bold ${hint.type === "need" ? "text-destructive" : "text-emerald-500"}`}>
+                          <p className={`text-xs font-bold ${hint.type === "need" ? "text-danger-text" : "text-success"}`}>
                             {hint.type === "need"
                               ? `↑ Attend ${hint.count} more class${hint.count > 1 ? "es" : ""} to reach 75%`
                               : `↓ Can skip ${hint.count} class${hint.count > 1 ? "es" : ""} and stay above 75%`}
@@ -516,8 +518,8 @@ export default function TimetablePage() {
               )}
 
               {/* Day's Summary */}
-              <div className="space-y-4 pt-4 border-t border-border/10">
-                <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground/45">
+              <div className="space-y-4 pt-4 border-t border-border">
+                <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground">
                   {DAY_FULL[selectedDay]}'s Summary
                 </p>
                 <div className="grid grid-cols-2 gap-x-6 gap-y-4">
@@ -529,9 +531,9 @@ export default function TimetablePage() {
                   ] as const).map(({ label, val, Icon }) => (
                     <div key={label} className="space-y-1">
                       <p className="text-2xl font-black text-foreground leading-none">{val}</p>
-                      <div className="flex items-center gap-1.5 text-muted-foreground/50">
+                      <div className="flex items-center gap-1.5 text-muted-foreground">
                         <Icon className="w-3.5 h-3.5 shrink-0 opacity-60" />
-                        <p className="text-[10px] font-bold uppercase tracking-wider">{label}</p>
+                        <p className="text-xs font-bold uppercase tracking-wider">{label}</p>
                       </div>
                     </div>
                   ))}
@@ -539,16 +541,16 @@ export default function TimetablePage() {
               </div>
 
               {/* Weekly overview chart */}
-              <div className="space-y-3 pt-4 border-t border-border/10">
-                <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground/45">Weekly Overview</p>
+              <div className="space-y-3 pt-4 border-t border-border">
+                <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Weekly Overview</p>
                 <div className="h-32 pt-2">
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={chartData} margin={{ top:6, right:4, left:-28, bottom:0 }}>
-                      <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill:"var(--muted-foreground)", fontSize:11, opacity:0.6 }} />
-                      <YAxis axisLine={false} tickLine={false} tick={{ fill:"var(--muted-foreground)", fontSize:11, opacity:0.6 }} allowDecimals={false} />
+                      <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill:"var(--muted-foreground)", fontSize:11 }} />
+                      <YAxis axisLine={false} tickLine={false} tick={{ fill:"var(--muted-foreground)", fontSize:11 }} allowDecimals={false} />
                       <ReChartsTooltip
-                        cursor={{ fill:"var(--accent)", opacity:0.08 }}
-                        contentStyle={{ backgroundColor:"var(--card)", borderColor:"var(--border)", borderRadius:"8px", fontSize:"11px", color:"var(--foreground)" }}
+                        cursor={{ fill:"var(--primary)", opacity:0.08 }}
+                        contentStyle={{ backgroundColor:"var(--card)", borderColor:"var(--divider)", borderRadius:"8px", fontSize:"11px", color:"var(--foreground)" }}
                       />
                       <Bar dataKey="classes" fill="var(--primary)" radius={[3,3,0,0]} maxBarSize={12} />
                     </BarChart>
@@ -557,8 +559,8 @@ export default function TimetablePage() {
               </div>
 
               {/* Weekly totals */}
-              <div className="space-y-4 pt-4 border-t border-border/10">
-                <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground/45">Weekly Totals</p>
+              <div className="space-y-4 pt-4 border-t border-border">
+                <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Weekly Totals</p>
                 <div className="grid grid-cols-2 gap-x-6 gap-y-4">
                   {([
                     { label: "Classes",  val: weeklyStats.total, Icon: Calendar  },
@@ -568,9 +570,9 @@ export default function TimetablePage() {
                   ] as const).map(({ label, val, Icon }) => (
                     <div key={label} className="space-y-1">
                       <p className="text-2xl font-black text-foreground leading-none">{val}</p>
-                      <div className="flex items-center gap-1.5 text-muted-foreground/50">
+                      <div className="flex items-center gap-1.5 text-muted-foreground">
                         <Icon className="w-3.5 h-3.5 shrink-0 opacity-60" />
-                        <p className="text-[10px] font-bold uppercase tracking-wider">{label}</p>
+                        <p className="text-xs font-bold uppercase tracking-wider">{label}</p>
                       </div>
                     </div>
                   ))}
