@@ -3,184 +3,10 @@ import { getStudentProfile, ProfileData } from "@/lib/features";
 import { useOfflineData } from "@/hooks/use-offline-data";
 
 import { ErrorDisplay } from "@/components/error-display";
-import {
-  User,
-  Mail,
-  Phone,
-  Home,
-  Shield,
-  MapPin,
-  Calendar,
-  Layers
-} from "lucide-react";
-
-// ─── Helpers ──────────────────────────────────────────────────────────────────
-
-function getSrcFromPhoto(photo: string): string {
-  if (!photo) return "";
-  const trimmed = photo.trim();
-  if (trimmed.startsWith("data:")) {
-    if (trimmed.startsWith("data:jpg;base64,")) {
-      return trimmed.replace("data:jpg;base64,", "data:image/jpeg;base64,");
-    }
-    return trimmed;
-  }
-  // If it's a pure base64 string
-  if (/^[A-Za-z0-9+/=]+$/.test(trimmed)) {
-    return `data:image/jpeg;base64,${trimmed}`;
-  }
-  return trimmed;
-}
-
-function renderPhoto(photoUrl: string, name: string, maxWClass = "max-w-[12rem]", maxHClass = "max-h-[16rem]") {
-  const src = photoUrl ? getSrcFromPhoto(photoUrl) : "";
-  if (src) {
-    return (
-      <div className={`relative ${maxWClass} shrink-0 overflow-hidden rounded-xl border border-border bg-muted/10 flex items-center justify-center p-1`}>
-        <img
-          src={src}
-          alt={name}
-          className={`w-full h-auto ${maxHClass} object-contain rounded-lg`}
-        />
-      </div>
-    );
-  }
-
-  // Fallback if no photo is available:
-  const initials = name
-    ? name
-        .split(" ")
-        .map((n) => n[0])
-        .slice(0, 2)
-        .join("")
-        .toUpperCase()
-    : "?";
-
-  return (
-    <div className="w-40 h-48 rounded-xl shrink-0 overflow-hidden bg-primary/10 flex items-center justify-center text-primary border border-border">
-      <span className="text-xl font-bold tracking-wider">{initials}</span>
-    </div>
-  );
-}
-
-function renderDetailField(icon: React.ReactNode, label: string, value: string | null | undefined, className = "") {
-  return (
-    <div className={`flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-4 py-3 border-b border-border group hover:border-primary/25 transition-colors min-w-0 ${className}`}>
-      <div className="flex items-center gap-3 min-w-0">
-        <div className="w-8 h-8 rounded-full bg-primary/5 flex items-center justify-center text-muted-foreground group-hover:bg-primary/10 group-hover:text-primary transition-all shrink-0">
-          {icon}
-        </div>
-        <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">{label}</span>
-      </div>
-      <span className="text-xs sm:text-sm font-bold text-foreground break-words text-left sm:text-right sm:pl-4 pl-11">{value || "N/A"}</span>
-    </div>
-  );
-}
-
-// ─── Loader Skeleton Layout ───────────────────────────────────────────────────
-
-function Sk({ className = "" }: { className?: string }) {
-  return <div className={`animate-pulse rounded-full bg-muted/65 ${className}`} />;
-}
-
-function ProfileSkeleton() {
-  return (
-    <div role="status" aria-label="Loading page" aria-busy="true" className="desk-loading w-full space-y-12 animate-pulse">
-      {/* Header skeleton */}
-      <div className="pb-4 border-b border-border flex items-center gap-4">
-        <Sk className="w-8 h-8 rounded-full" />
-        <div className="space-y-2">
-          <Sk className="h-6 w-36 rounded-full" />
-          <Sk className="h-3 w-56 rounded-full" />
-        </div>
-      </div>
-
-      {/* Student Section skeleton */}
-      <div className="space-y-6">
-        <Sk className="h-5 w-36 rounded-full" />
-        <div className="flex flex-col xl:flex-row gap-8 xl:gap-12 items-start w-full">
-          <Sk className="w-52 h-72 rounded-xl shrink-0" />
-          <div className="flex-1 w-full space-y-6">
-            <div className="border-b border-border pb-4 space-y-2">
-              <Sk className="h-2.5 w-16 rounded-full" />
-              <Sk className="h-8 w-64 rounded-full" />
-            </div>
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-x-12 gap-y-2 w-full">
-              {[...Array(6)].map((_, i) => (
-                <div key={i} className="flex items-center justify-between py-3 border-b border-border">
-                  <div className="flex items-center gap-3">
-                    <Sk className="w-8 h-8 rounded-full shrink-0" />
-                    <Sk className="h-3 w-20 rounded-full" />
-                  </div>
-                  <Sk className="h-4 w-32 rounded-full" />
-                </div>
-              ))}
-              {[...Array(2)].map((_, i) => (
-                <div key={i} className="flex items-center justify-between py-3 border-b border-border xl:col-span-2">
-                  <div className="flex items-center gap-3">
-                    <Sk className="w-8 h-8 rounded-full shrink-0" />
-                    <Sk className="h-3 w-24 rounded-full" />
-                  </div>
-                  <Sk className="h-4 w-48 rounded-full" />
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Proctor Section skeleton */}
-      <div className="space-y-6 pt-4 border-t border-border">
-        <Sk className="h-5 w-36 rounded-full" />
-        <div className="flex flex-col xl:flex-row gap-8 xl:gap-12 items-start w-full">
-          <Sk className="w-44 h-60 rounded-xl shrink-0" />
-          <div className="flex-1 w-full space-y-6">
-            <div className="border-b border-border pb-4 space-y-2">
-              <Sk className="h-2.5 w-16 rounded-full" />
-              <Sk className="h-7 w-48 rounded-full" />
-            </div>
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-x-12 gap-y-2 w-full">
-              {[...Array(5)].map((_, i) => (
-                <div key={i} className="flex items-center justify-between py-3 border-b border-border">
-                  <div className="flex items-center gap-3">
-                    <Sk className="w-8 h-8 rounded-full shrink-0" />
-                    <Sk className="h-3 w-20 rounded-full" />
-                  </div>
-                  <Sk className="h-4 w-32 rounded-full" />
-                </div>
-              ))}
-              <div className="flex items-center justify-between py-3 border-b border-border xl:col-span-2">
-                <div className="flex items-center gap-3">
-                  <Sk className="w-8 h-8 rounded-full shrink-0" />
-                  <Sk className="h-3 w-24 rounded-full" />
-                </div>
-                <Sk className="h-4 w-48 rounded-full" />
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Residence Section skeleton */}
-      <div className="space-y-6 pt-4 border-t border-border">
-        <Sk className="h-5 w-36 rounded-full" />
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-x-12 gap-y-2 w-full">
-          {[...Array(4)].map((_, i) => (
-            <div key={i} className="flex items-center justify-between py-3 border-b border-border">
-              <div className="flex items-center gap-3">
-                <Sk className="w-8 h-8 rounded-full shrink-0" />
-                <Sk className="h-3 w-24 rounded-full" />
-              </div>
-              <Sk className="h-4 w-36 rounded-full" />
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ─── Main Component ───────────────────────────────────────────────────────────
+import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { DirectoryHeading, DirectoryLoading, Field, Portrait } from "@/components/StudentDirectory";
+import { House, IdCard, Users } from "lucide-react";
 
 export default function StudentProfilePage() {
   const { loading: authLoading } = useAuth();
@@ -194,105 +20,82 @@ export default function StudentProfilePage() {
     fetcher: getStudentProfile,
   });
 
-  if (authLoading || loading) {
-    return <ProfileSkeleton />;
-  }
-
-  if (error || !profile) {
-    return (
-      <div className="flex h-full items-center justify-center">
-        <ErrorDisplay message={error ?? "No profile data loaded."} onRetry={fetchProfile} />
-      </div>
-    );
-  }
+  if (authLoading || (loading && !profile)) return <DirectoryLoading label="Loading profile" />;
+  if (!profile?.student) return <ErrorDisplay message={error ?? "No profile available."} onRetry={fetchProfile} />;
 
   const { student, proctor, hostel } = profile;
-
   return (
-    <div className="desk-page">
-      {/* ── Header ─────────────────────────────────────────────────────────── */}
-      <header className="pb-4 border-b border-border flex flex-col md:flex-row md:items-center md:justify-between gap-4 print:hidden">
-        <div className="space-y-1">
-          <h1 className="text-xl font-bold tracking-tight bg-gradient-to-r from-foreground via-foreground/95 to-muted-foreground bg-clip-text text-transparent">
-            My Profile
-          </h1>
-          <p className="text-xs text-muted-foreground">
-            Manage and view your academic, proctor, and hostel details
-          </p>
-        </div>
-      </header>
-
-      {/* ── Section 1: Student Personal & Academic Details ───────────────── */}
-      <section className="desk-sheet desk-person space-y-6">
-        <h3 className="text-sm font-bold text-foreground uppercase tracking-wider border-b border-border pb-2">
-          Student Information
-        </h3>
-        <div className="flex flex-col md:flex-row gap-6 items-center md:items-start w-full">
-          {/* Photo */}
-          {renderPhoto(student.photoUrl, student.name, "w-52 max-w-full shrink-0", "max-h-[20rem]")}
-
-          {/* Details block */}
-          <div className="flex-1 w-full space-y-6">
-            <div className="border-b border-border pb-4">
-              <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Full Name</p>
-              <h2 className="text-2xl font-bold tracking-tight text-foreground">{student.name}</h2>
-            </div>
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-x-12 gap-y-1 w-full">
-              {renderDetailField(<User className="w-4 h-4" />, "Register No.", student.registerNumber)}
-              {renderDetailField(<User className="w-4 h-4" />, "Application No.", student.applicationNumber)}
-              {renderDetailField(<Layers className="w-4 h-4" />, "Program / Branch", student.program)}
-              {renderDetailField(<Calendar className="w-4 h-4" />, "Date of Birth", student.dob)}
-              {renderDetailField(<User className="w-4 h-4" />, "Gender", student.gender)}
-              {renderDetailField(<Phone className="w-4 h-4" />, "Mobile Number", student.mobile)}
-              {renderDetailField(<Mail className="w-4 h-4" />, "VIT Email ID", student.vitEmail, "xl:col-span-2")}
-              {renderDetailField(<Mail className="w-4 h-4" />, "Personal Email ID", student.personalEmail, "xl:col-span-2")}
+    <div className="desk-page records">
+      <DirectoryHeading title="My Profile" />
+      <Card className="rounded-3xl py-0 shadow-xs ring-0">
+        <CardContent className="grid items-center gap-6 bg-linear-to-r from-(--tone-2) to-card p-5 sm:p-7 lg:grid-cols-[1.4fr_1fr]">
+          <div className="flex min-w-0 flex-wrap items-center gap-5">
+            <Portrait photo={student.photoUrl} name={student.name} className="size-24 bg-card text-3xl ring-4 ring-card sm:size-32" />
+            <div className="min-w-0 flex-1 basis-40 space-y-2 wrap-anywhere">
+              <Badge variant="outline" className="rounded-full border-0 bg-card px-3 text-(--record-ink)">Student</Badge>
+              <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">{student.name}</h2>
+              <p className="text-sm font-medium text-(--record-sub)">{student.program}</p>
             </div>
           </div>
-        </div>
-      </section>
+          <dl className="grid gap-4 sm:grid-cols-2">
+            <Field label="Registration number" value={student.registerNumber} copy />
+            <Field label="Application number" value={student.applicationNumber} copy />
+          </dl>
+        </CardContent>
+      </Card>
 
-      {/* ── Section 2: Proctor Details ───────────────────────────────────── */}
-      {proctor && (
-        <section className="desk-sheet desk-person space-y-6 pt-4 border-t border-border">
-          <h3 className="text-sm font-bold text-foreground uppercase tracking-wider border-b border-border pb-2">
-            Proctor Details
-          </h3>
-          <div className="flex flex-col md:flex-row gap-6 items-center md:items-start w-full">
-            {/* Photo */}
-            {renderPhoto(proctor.photoUrl, proctor.name, "w-44 max-w-full shrink-0", "max-h-[16rem]")}
+      <div className={proctor ? "grid gap-(--gap) lg:grid-cols-2" : ""}>
+        <Card className="gap-6 rounded-3xl p-5 ring-0 sm:p-7">
+          <CardHeader className="px-0">
+            <CardTitle className="flex items-center gap-3 text-lg font-bold"><IdCard className="size-5 text-(--record-ink)" />Personal details</CardTitle>
+          </CardHeader>
+          <CardContent className="px-0">
+            <dl className="grid grid-cols-2 gap-5">
+              <Field label="Date of birth" value={student.dob} />
+              <Field label="Gender" value={student.gender} />
+              <Field className="col-span-2" label="Mobile number" value={student.mobile} copy />
+              <Field className="col-span-2" label="VIT email" value={student.vitEmail} copy />
+              <Field className="col-span-2" label="Personal email" value={student.personalEmail} copy />
+            </dl>
+          </CardContent>
+        </Card>
 
-            {/* Details block */}
-            <div className="flex-1 w-full space-y-6">
-              <div className="border-b border-border pb-4">
-                <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Proctor Name</p>
-                <h2 className="text-xl font-bold tracking-tight text-foreground">{proctor.name}</h2>
+        {proctor && (
+          <Card className="gap-5 rounded-3xl p-5 ring-0 sm:p-7">
+            <CardHeader className="px-0">
+              <CardTitle className="flex items-center gap-3 text-lg font-bold"><Users className="size-5 text-(--record-ink)" />My proctor</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-5 px-0">
+              <div className="flex items-center gap-4">
+                <Portrait photo={proctor.photoUrl} name={proctor.name} className="size-16 bg-(--tone-1)" />
+                <div className="min-w-0 wrap-anywhere">
+                  <h2 className="text-base font-bold">{proctor.name || "—"}</h2>
+                  <p className="mt-1 text-sm text-(--record-sub)">{proctor.designation}</p>
+                </div>
               </div>
-              <div className="grid grid-cols-1 xl:grid-cols-2 gap-x-12 gap-y-1 w-full">
-                {renderDetailField(<User className="w-4 h-4" />, "Faculty ID", proctor.facultyId)}
-                {renderDetailField(<User className="w-4 h-4" />, "Designation", proctor.designation)}
-                {renderDetailField(<Layers className="w-4 h-4" />, "School", proctor.school)}
-                {renderDetailField(<MapPin className="w-4 h-4" />, "Cabin Room", proctor.cabin)}
-                {renderDetailField(<Phone className="w-4 h-4" />, "Mobile", proctor.mobile)}
-                {renderDetailField(<Mail className="w-4 h-4" />, "Email Address", proctor.email, "xl:col-span-2")}
-              </div>
-            </div>
-          </div>
-        </section>
-      )}
-
-      {/* ── Section 3: Hostel / Residence Details ─────────────────────────── */}
+              <dl className="grid gap-5 sm:grid-cols-2">
+                <Field label="Faculty ID" value={proctor.facultyId} />
+                <Field label="School" value={proctor.school} />
+                <Field label="Cabin" value={proctor.cabin} />
+                <Field label="Mobile" value={proctor.mobile} copy />
+                <Field className="sm:col-span-2" label="Proctor email" value={proctor.email} copy />
+              </dl>
+            </CardContent>
+          </Card>
+        )}
+      </div>
       {hostel && (
-        <section className="desk-sheet desk-person space-y-6 pt-4 border-t border-border">
-          <h3 className="text-sm font-bold text-foreground uppercase tracking-wider border-b border-border pb-2">
-            Hostel Details
-          </h3>
-          <div className="grid grid-cols-1 xl:grid-cols-2 gap-x-12 gap-y-1 w-full">
-            {renderDetailField(<Home className="w-4 h-4" />, "Block Name", hostel.blockName)}
-            {renderDetailField(<MapPin className="w-4 h-4" />, "Room Number", hostel.roomNumber)}
-            {renderDetailField(<Layers className="w-4 h-4" />, "Bed Type", hostel.bedType)}
-            {renderDetailField(<Shield className="w-4 h-4" />, "Mess Choice", hostel.messType)}
-          </div>
-        </section>
+        <Card className="rounded-3xl p-5 ring-0 sm:p-7">
+          <CardHeader className="px-0">
+            <CardTitle className="flex items-center gap-3 text-lg font-bold"><House className="size-5 text-(--record-ink)" />Hostel details</CardTitle>
+          </CardHeader>
+          <CardContent className="px-0">
+            <dl className="grid grid-cols-2 gap-5 lg:grid-cols-4">
+              <Field label="Block" value={hostel.blockName} /><Field label="Room" value={hostel.roomNumber} />
+              <Field label="Bed type" value={hostel.bedType} /><Field label="Mess choice" value={hostel.messType} />
+            </dl>
+          </CardContent>
+        </Card>
       )}
     </div>
   );
