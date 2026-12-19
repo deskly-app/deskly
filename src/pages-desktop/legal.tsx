@@ -52,7 +52,7 @@ export default function LegalPage() {
   };
 
   return (
-    <div className="desk-standalone desk-legal">
+    <div className="desk-canvas h-full overflow-auto p-4 sm:p-6 lg:p-8">
       <div className="w-full max-w-6xl mx-auto space-y-5">
 
         {/* ── Header Area ─────────────────────────────────────────────────── */}
@@ -84,7 +84,7 @@ export default function LegalPage() {
         </header>
 
         {/* ── Document navigation ─────────────────────────────────────── */}
-        <div className="desk-switcher flex flex-wrap gap-2">
+        <div className="sticky top-0 z-10 flex flex-wrap gap-2 rounded-2xl liquid-glass p-3">
           {SECTIONS.map((sec) => {
             const isActive = activeSection === sec.id;
             return (
@@ -108,7 +108,7 @@ export default function LegalPage() {
             {/* Section 1: Unofficial App Disclaimer */}
             <section
               id="disclaimer"
-              className="desk-sheet scroll-mt-8 bg-card/25 border border-border/15 hover:border-border/30 rounded-[2rem] p-6 sm:p-8 space-y-4 transition-all duration-200"
+              className="scroll-mt-24 liquid-glass rounded-2xl p-6 sm:p-8 space-y-4 transition-colors"
             >
               <div className="flex items-center gap-3">
                 <div className="p-2 rounded-lg bg-destructive/10 text-danger-text shrink-0">
@@ -131,7 +131,7 @@ export default function LegalPage() {
             {/* Section 2: No Warranty Disclaimer */}
             <section
               id="warranty"
-              className="desk-sheet scroll-mt-8 bg-card/25 border border-border/15 hover:border-border/30 rounded-[2rem] p-6 sm:p-8 space-y-4 transition-all duration-200"
+              className="scroll-mt-24 liquid-glass rounded-2xl p-6 sm:p-8 space-y-4 transition-colors"
             >
               <div className="flex items-center gap-3">
                 <div className="p-2 rounded-lg bg-primary/10 text-primary shrink-0">
@@ -154,7 +154,7 @@ export default function LegalPage() {
             {/* Section 3: Privacy Policy */}
             <section
               id="privacy"
-              className="desk-sheet scroll-mt-8 bg-card/25 border border-border/15 hover:border-border/30 rounded-[2rem] p-6 sm:p-8 space-y-5 transition-all duration-200"
+              className="scroll-mt-24 liquid-glass rounded-2xl p-6 sm:p-8 space-y-5 transition-colors"
             >
               <div className="flex items-center gap-3">
                 <div className="p-2 rounded-lg bg-primary/10 text-primary shrink-0">
@@ -197,7 +197,7 @@ export default function LegalPage() {
             {/* Section 4: Data Source Attribution */}
             <section
               id="attribution"
-              className="desk-sheet scroll-mt-8 bg-card/25 border border-border/15 hover:border-border/30 rounded-[2rem] p-6 sm:p-8 space-y-4 transition-all duration-200"
+              className="scroll-mt-24 liquid-glass rounded-2xl p-6 sm:p-8 space-y-4 transition-colors"
             >
               <div className="flex items-center gap-3">
                 <div className="p-2 rounded-lg bg-primary/10 text-primary shrink-0">
@@ -215,7 +215,7 @@ export default function LegalPage() {
             {/* Section 5: Open Source License */}
             <section
               id="license"
-              className="desk-sheet scroll-mt-8 bg-card/25 border border-border/15 hover:border-border/30 rounded-[2rem] p-6 sm:p-8 space-y-4 transition-all duration-200"
+              className="scroll-mt-24 liquid-glass rounded-2xl p-6 sm:p-8 space-y-4 transition-colors"
             >
               <div className="flex items-center gap-3">
                 <div className="p-2 rounded-lg bg-primary/10 text-primary shrink-0">

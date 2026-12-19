@@ -153,7 +153,7 @@ export default function CategoryCoursesPage() {
   const isLoading = authLoading || loading;
 
   if (isLoading && courses.length === 0) {
-    return <DirectoryLoading label="Loading courses" rows />;
+    return <DirectoryLoading label="Loading courses" variant="courses" />;
   }
 
   if (error && !courses.length) {
@@ -165,14 +165,14 @@ export default function CategoryCoursesPage() {
   }
 
   return (
-    <div className="desk-page records">
-      <Link to="/dashboard/curriculum" className="flex w-fit items-center gap-2 text-sm font-semibold text-(--record-ink) hover:underline">
+    <div className="flex flex-col gap-4 min-w-0">
+      <Link to="/dashboard/curriculum" className="flex w-fit items-center gap-2 text-sm font-semibold text-record-ink hover:underline">
         <ArrowLeft className="size-4" /> All categories
       </Link>
-      <div className="record-toolbar">
-        <div>
-          <h1>{categoryName || "Course Directory"}</h1>
-          <p className="record-caption" role="status">{categoryId} · {filtered.length} of {courses.length} courses</p>
+      <div className="flex items-center justify-between flex-wrap gap-3">
+        <div className="min-w-0">
+          <h1 className="text-2xl sm:text-3xl font-bold leading-tight tracking-tight text-foreground">{categoryName || "Course Directory"}</h1>
+          <p className="text-xs sm:text-sm text-record-sub mt-1" role="status">{categoryId} · {filtered.length} of {courses.length} courses</p>
         </div>
         <div className="flex w-full min-w-0 flex-wrap gap-3 sm:w-auto">
           <DirectorySearch label="Search code, title or type" value={query} onChange={setQuery} />
@@ -184,7 +184,7 @@ export default function CategoryCoursesPage() {
         </div>
       </div>
       {!filtered.length ? (
-        <div className="record-note">
+        <div className="rounded-2xl bg-card text-card-foreground p-6 shadow-xs text-center text-sm">
           {courses.length ? <>No matching courses. <Button variant="link" onClick={() => { setQuery(""); setType("ALL"); }}>Clear filters</Button></>
             : "No courses listed in this category."}
         </div>

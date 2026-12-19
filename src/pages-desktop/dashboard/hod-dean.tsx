@@ -20,16 +20,18 @@ export default function HodDeanDetailsPage() {
     fetcher: getHodDeanDetails,
   });
 
-  if (authLoading || (loading && !details)) return <DirectoryLoading label="Loading HOD and dean details" />;
+  if (authLoading || (loading && !details)) return <DirectoryLoading label="Loading HOD and dean details" variant="faculty" />;
   if (!details) return <ErrorDisplay message={error ?? "No contacts available."} onRetry={fetchDetails} />;
 
   return (
-    <div className="desk-page records">
+    <div className="flex flex-col gap-4 min-w-0">
       <DirectoryHeading title="HOD & Dean" />
       {!details.length && (
-        <div className="record-note">No HOD or dean details available. <Button variant="link" onClick={fetchDetails}>Retry</Button></div>
+        <div className="rounded-2xl bg-card text-card-foreground p-6 shadow-xs text-center text-sm">
+          No HOD or dean details available. <Button variant="link" onClick={fetchDetails}>Retry</Button>
+        </div>
       )}
-      <div className="grid gap-(--gap) lg:grid-cols-2">
+      <div className="grid gap-4 lg:grid-cols-2">
         {details.map((item, i) => (
           <Card key={`${item.role}-${i}`} className="min-w-0 gap-0 rounded-3xl py-0 ring-0">
             <CardHeader className="flex flex-wrap items-center gap-5 bg-(--tone-2) p-5 group-even/card:bg-(--tone-1) sm:p-7">

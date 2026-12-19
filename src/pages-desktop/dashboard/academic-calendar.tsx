@@ -59,7 +59,7 @@ function Sk({ className = "" }: { className?: string }) {
 
 function AcademicCalendarSkeleton() {
   return (
-    <div role="status" aria-label="Loading page" aria-busy="true" className="desk-loading w-full space-y-6">
+    <div role="status" aria-label="Loading page" aria-busy="true" className="w-full space-y-6 pointer-events-none">
       {/* Selector skeleton */}
       <div className="flex justify-between items-center gap-4 border-b border-border pb-4">
         <Sk className="h-10 w-48 rounded-md" />
@@ -205,9 +205,9 @@ export default function AcademicCalendarPage() {
   const isLoading = authLoading || loading;
 
   return (
-    <div className="desk-page">
+    <div className="flex flex-col gap-5 min-w-0">
       {/* ── Header ─────────────────────────────────────────────────────────── */}
-      <header className="pb-4 border-b border-border flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
+      <header className="rounded-2xl liquid-glass text-card-foreground p-5 sm:p-6 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
         <div className="space-y-1">
           <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-foreground flex items-center gap-2">
             <CalendarIcon className="w-6 h-6 text-primary shrink-0" />
@@ -247,17 +247,17 @@ export default function AcademicCalendarPage() {
       ) : viewError ? (
         <ErrorDisplay message={viewError} onRetry={retryMonth} />
       ) : !options?.length || !schedule?.days.length ? (
-        <div className="desk-sheet">No calendar dates are available for this semester.</div>
+        <div className="rounded-2xl bg-card text-card-foreground p-6 shadow-xs text-sm text-muted-foreground">No calendar dates are available for this semester.</div>
       ) : (
-        <div className="desk-sheet desk-month w-full flex flex-col gap-4 min-h-0">
+        <div className="rounded-2xl liquid-glass text-card-foreground p-5 sm:p-6 w-full flex flex-col gap-4 min-h-0">
           <h2 className="text-base sm:text-lg font-extrabold text-foreground flex items-center gap-2">
             {schedule?.month}
           </h2>
 
-          <div className="desk-month-grid grid grid-cols-7 border-t border-l border-border rounded-lg overflow-hidden bg-background shadow-sm shadow-border/5">
+          <div className="grid grid-cols-7 border-t border-l border-border rounded-2xl overflow-hidden bg-card shadow-xs">
             {/* Weekday Names */}
             {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((day) => (
-              <div key={day} className="py-3 text-center border-b border-r border-border bg-muted/5">
+              <div key={day} className="py-3 text-center border-b border-r border-border bg-muted text-muted-foreground">
                 <span className="text-xs sm:text-xs font-black tracking-widest text-muted-foreground uppercase">
                   {day}
                 </span>
@@ -385,7 +385,7 @@ export default function AcademicCalendarPage() {
                   animate={{ opacity: 1, scale: 1, y: 0 }}
                   exit={{ opacity: 0, scale: 0.95, y: 10 }}
                   transition={{ duration: 0.15, ease: "easeOut" }}
-                  className="relative w-full max-w-md bg-card border border-border rounded-lg shadow-xl p-6 overflow-hidden z-10"
+                  className="relative w-full max-w-md liquid-glass rounded-2xl p-6 overflow-hidden z-10"
                 >
                   <button
                     onClick={() => setSelectedCell(null)}

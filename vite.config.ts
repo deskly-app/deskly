@@ -78,6 +78,17 @@ export default defineConfig(async () => ({
       "@": fileURLToPath(new URL("./src", import.meta.url)),
     },
   },
+  optimizeDeps: {
+    include: [
+      "lucide-react",
+      "date-fns",
+      "fuse.js",
+      "@base-ui/react",
+      "@radix-ui/react-select",
+      "@radix-ui/react-popover",
+      "@radix-ui/react-accordion",
+    ],
+  },
 
   build: {
     rollupOptions: {

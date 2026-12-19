@@ -576,7 +576,7 @@ export default function DashboardPage() {
 
   if (authLoading) {
     return (
-      <main className="desk-standalone desk-debug">
+      <main className="desk-canvas h-full overflow-auto p-4 sm:p-6 lg:p-8">
         <div className="mx-auto max-w-7xl px-4 py-8 md:px-6 md:py-12 space-y-6">
           <Skeleton className="h-10 w-64" />
           <Skeleton className="h-4 w-96" />
@@ -590,16 +590,16 @@ export default function DashboardPage() {
   }
 
   return (
-    <main className="desk-standalone desk-debug selection:bg-primary/20">
+    <main className="desk-canvas h-full overflow-auto p-4 sm:p-6 lg:p-8 selection:bg-primary/20">
 
-      <div className="desk-page">
+      <div className="flex flex-col gap-5 min-w-0">
         <button className="self-start text-sm font-semibold" onClick={() => navigate(isLoggedIn ? "/dashboard" : "/")}>
           ← {isLoggedIn ? "Dashboard" : "Sign in"}
         </button>
         {/* Header */}
         <header className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between border-b border-border/40 pb-6">
           <div className="space-y-1">
-            <h1 className="text-3xl font-extrabold tracking-tight bg-gradient-to-r from-foreground via-foreground/90 to-muted-foreground bg-clip-text text-transparent">
+            <h1 className="text-3xl font-extrabold tracking-tight text-foreground">
               Deskly Debug Console
             </h1>
             <p className="text-sm text-muted-foreground max-w-2xl leading-relaxed">
@@ -689,7 +689,7 @@ export default function DashboardPage() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           
           {/* Left Column: Command Browser (lg:col-span-5) */}
-          <section className="desk-sheet lg:col-span-5 space-y-6">
+          <section className="rounded-2xl liquid-glass text-card-foreground p-5 sm:p-6 lg:col-span-5 space-y-6 min-w-0">
             
             {/* Search and Category filters */}
             <div className="space-y-4">
@@ -777,7 +777,7 @@ export default function DashboardPage() {
           </section>
 
           {/* Right Column: Execution Form & Results (lg:col-span-7) */}
-          <section className="desk-sheet lg:col-span-7 space-y-6">
+          <section className="rounded-2xl liquid-glass text-card-foreground p-5 sm:p-6 lg:col-span-7 space-y-6 min-w-0">
             
             {/* Command Config / Input Form Card */}
             <div className="rounded-lg border border-border/40 bg-accent/5 p-6 space-y-6">

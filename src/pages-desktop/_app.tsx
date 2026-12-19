@@ -1,5 +1,3 @@
-import "@/dashboard.css";
-import "@/desktop.css";
 import { useEffect } from "react";
 import { Outlet } from "react-router-dom";
 import { ThemeProvider } from "@/components/theme-provider";

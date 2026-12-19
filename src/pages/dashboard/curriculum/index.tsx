@@ -27,7 +27,7 @@ export default function CurriculumIndexPage() {
   const categories = categoriesRaw || [];
 
   if (authLoading || (loading && categories.length === 0)) {
-    return <DirectoryLoading label="Loading curriculum" />;
+    return <DirectoryLoading label="Loading curriculum" variant="curriculum" />;
   }
 
   if (error && categories.length === 0) {
@@ -39,12 +39,12 @@ export default function CurriculumIndexPage() {
   }
 
   return (
-    <div className="desk-page records">
+    <div className="flex flex-col gap-4 min-w-0">
       <DirectoryHeading title="Course Curriculum">
-        <span className="text-sm font-medium text-(--record-sub)">{categories.length} categories</span>
+        <span className="text-sm font-medium text-record-sub">{categories.length} categories</span>
       </DirectoryHeading>
-      {!categories.length && <p className="record-note">No curriculum categories are available for this semester.</p>}
-      <div className="record-grid">
+      {!categories.length && <p className="rounded-2xl bg-card text-card-foreground p-6 shadow-xs text-center text-sm">No curriculum categories are available for this semester.</p>}
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
         {categories.map(({ code, name, credits, maxCredits }, index) => (
           <Link key={code} to={`/dashboard/curriculum/${encodeURIComponent(code)}`} state={{ categoryName: name }}
             className="group min-w-0 rounded-3xl focus-visible:ring-2 focus-visible:ring-ring">

@@ -20,15 +20,15 @@ export default function StudentProfilePage() {
     fetcher: getStudentProfile,
   });
 
-  if (authLoading || (loading && !profile)) return <DirectoryLoading label="Loading profile" />;
+  if (authLoading || (loading && !profile)) return <DirectoryLoading label="Loading profile" variant="profile" />;
   if (!profile?.student) return <ErrorDisplay message={error ?? "No profile available."} onRetry={fetchProfile} />;
 
   const { student, proctor, hostel } = profile;
   return (
-    <div className="desk-page records">
+    <div className="flex flex-col gap-4 min-w-0">
       <DirectoryHeading title="My Profile" />
       <Card className="rounded-3xl py-0 shadow-xs ring-0">
-        <CardContent className="grid items-center gap-6 bg-linear-to-r from-(--tone-2) to-card p-5 sm:p-7 lg:grid-cols-[1.4fr_1fr]">
+        <CardContent className="grid items-center gap-6 p-5 sm:p-7 lg:grid-cols-[1.4fr_1fr]">
           <div className="flex min-w-0 flex-wrap items-center gap-5">
             <Portrait photo={student.photoUrl} name={student.name} className="size-24 bg-card text-3xl ring-4 ring-card sm:size-32" />
             <div className="min-w-0 flex-1 basis-40 space-y-2 wrap-anywhere">
@@ -44,7 +44,7 @@ export default function StudentProfilePage() {
         </CardContent>
       </Card>
 
-      <div className={proctor ? "grid gap-(--gap) lg:grid-cols-2" : ""}>
+      <div className={proctor ? "grid gap-4 lg:grid-cols-2" : ""}>
         <Card className="gap-6 rounded-3xl p-5 ring-0 sm:p-7">
           <CardHeader className="px-0">
             <CardTitle className="flex items-center gap-3 text-lg font-bold"><IdCard className="size-5 text-(--record-ink)" />Personal details</CardTitle>

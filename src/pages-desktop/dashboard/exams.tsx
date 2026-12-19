@@ -125,33 +125,53 @@ function ExamRow({ exam, next }: { exam: ExamScheduleEntry; next?: ExamScheduleE
   const following = next && parseDateStr(next.examDate);
   const gap = date && following ? getCalendarDayDifference(date, following) - 1 : 0;
   return (
-    <li>
-      <div className="exam-row">
-        <div className="exam-stamp">
-          {date ? <>
-            <strong>{date.getDate()}</strong>
-            <span>{date.toLocaleString("en-US", { month: "short", year: "numeric" })}</span>
-            <span>{date.toLocaleString("en-US", { weekday: "short" })}</span>
-          </> : display(exam.examDate)}
+    <li className="border-t border-divider first:border-t-0">
+      <div className="grid grid-cols-[1fr_2.5rem] sm:grid-cols-[5rem_minmax(0,1fr)_2.5rem] xl:grid-cols-[5.5rem_minmax(0,1.6fr)_minmax(0,1fr)_2.5rem] items-center gap-3 sm:gap-5 p-4 sm:p-5 break-words">
+        <div className="flex sm:grid items-baseline sm:text-center gap-2 sm:gap-0.5 text-xs text-record-sub">
+          {date ? (
+            <>
+              <strong className="leading-none text-card-foreground text-2xl sm:text-3xl font-bold tabular-nums">
+                {date.getDate()}
+              </strong>
+              <span>{date.toLocaleString("en-US", { month: "short", year: "numeric" })}</span>
+              <span>{date.toLocaleString("en-US", { weekday: "short" })}</span>
+            </>
+          ) : (
+            display(exam.examDate)
+          )}
         </div>
-        <div className="exam-course">
-          <span className="text-xs font-semibold text-(--record-ink)">{[exam.courseCode, exam.slot, exam.courseType].filter(Boolean).join(" · ")}</span>
+        <div className="col-span-2 sm:col-span-1 sm:border-l sm:border-divider sm:pl-5 min-w-0">
+          <span className="text-xs font-semibold text-record-ink">
+            {[exam.courseCode, exam.slot, exam.courseType].filter(Boolean).join(" · ")}
+          </span>
           <h3 className="my-1 text-base font-bold">{exam.courseTitle}</h3>
-          <p className="flex items-center gap-2 text-sm text-(--record-sub)">
-            <Clock className="size-4 shrink-0" />{display(exam.examTime)}
+          <p className="flex items-center gap-2 text-sm text-record-sub">
+            <Clock className="size-4 shrink-0" />
+            {display(exam.examTime)}
             {exam.examSession && exam.examSession !== "-" && " · " + exam.examSession}
           </p>
         </div>
-        <div className="exam-logistics text-sm">
-          <p className="flex items-center gap-1.5 font-bold"><MapPin className="size-4 shrink-0" />{display(exam.venue)}</p>
+        <div className="col-span-2 sm:col-span-1 sm:col-start-2 xl:col-start-auto sm:pl-5 xl:pl-0 text-sm">
+          <p className="flex items-center gap-1.5 font-bold">
+            <MapPin className="size-4 shrink-0" />
+            {display(exam.venue)}
+          </p>
           <p className="my-1">{seat(exam)}</p>
-          <p className="text-xs text-(--record-sub)">Report at <b>{display(exam.reportingTime)}</b></p>
+          <p className="text-xs text-record-sub">
+            Report at <b>{display(exam.reportingTime)}</b>
+          </p>
         </div>
-        <div className="agenda-export">{date && <SingleExamExportModal entry={exam} />}</div>
+        <div className="col-start-2 row-start-1 sm:col-start-3 xl:col-start-4 [&_button]:grid [&_button]:place-items-center [&_button]:p-2.5 [&_button]:rounded-full [&_button]:bg-muted [&_button]:text-record-ink [&_button:hover]:bg-tone-2">
+          {date && <SingleExamExportModal entry={exam} />}
+        </div>
       </div>
-      {gap > 0 && <div className="flex items-center gap-3 px-5 text-xs text-(--record-sub)">
-        <span className="flex-1 border-t border-dashed" />{gap} {gap === 1 ? "day" : "days"} between exams<span className="flex-1 border-t border-dashed" />
-      </div>}
+      {gap > 0 && (
+        <div className="flex items-center gap-3 px-5 pb-3 text-xs text-record-sub">
+          <span className="flex-1 border-t border-dashed border-divider" />
+          {gap} {gap === 1 ? "day" : "days"} between exams
+          <span className="flex-1 border-t border-dashed border-divider" />
+        </div>
+      )}
     </li>
   );
 }
@@ -171,9 +191,14 @@ function ExamCountdownDigits({ targetDate }: { targetDate: Date }) {
   const seconds = Math.floor((diffMs % (1000 * 60)) / 1000);
 
   return (
-    <div className="exam-countdown" role="timer" aria-label="Time until next exam">
+    <div className="grid grid-cols-4 mt-5 divide-x divide-divider" role="timer" aria-label="Time until next exam">
       {[["Days", days], ["Hrs", hours], ["Mins", minutes], ["Secs", seconds]].map(([label, value]) => (
-        <div key={label}><strong>{String(value).padStart(2, "0")}</strong>{label}</div>
+        <div key={label} className="grid gap-1 justify-items-center text-xs text-record-sub">
+          <strong className="text-card-foreground text-2xl lg:text-3xl font-bold leading-none tabular-nums">
+            {String(value).padStart(2, "0")}
+          </strong>
+          {label}
+        </div>
       ))}
     </div>
   );
@@ -348,35 +373,62 @@ export default function ExamSchedulePage() {
   const reportingMins = selectedTab.toUpperCase().includes("FAT") ? "30" : "15";
 
   return (
-    <div className="desk-page records">
-      <div className="record-toolbar">
-        <div>
-          <h1>My Exams</h1>
-          {activeTabMeta && <p className="record-caption">{activeTabMeta.label} · {activeTabMeta.range}</p>}
+    <div className="flex flex-col gap-4 min-w-0">
+      <div className="flex items-center justify-between flex-wrap gap-3">
+        <div className="min-w-0">
+          <h1 className="text-2xl sm:text-3xl font-bold leading-tight tracking-tight text-foreground">My Exams</h1>
+          {activeTabMeta && <p className="text-xs sm:text-sm text-record-sub mt-1">{activeTabMeta.label} · {activeTabMeta.range}</p>}
         </div>
-        <div className="exam-controls">
+        <div className="flex items-center flex-wrap gap-2.5">
           {!!tabsList.length && (
-            <div className="attendance-filters" role="group" aria-label="Exam type">
+            <div className="inline-flex items-center flex-wrap gap-1 p-1.5 rounded-full liquid-glass text-muted-foreground text-xs font-semibold" role="group" aria-label="Exam type">
               {tabsList.map(tab => (
-                <button key={tab.id} aria-pressed={selectedTab === tab.id} disabled={exporting}
-                  onClick={() => { setSelectedTab(tab.id); setExportError(false); }}>{tab.label}</button>
+                <button
+                  key={tab.id}
+                  type="button"
+                  aria-pressed={selectedTab === tab.id}
+                  disabled={exporting}
+                  onClick={() => { setSelectedTab(tab.id); setExportError(false); }}
+                  className={`px-4 py-2 rounded-full transition-colors cursor-pointer disabled:opacity-50 ${
+                    selectedTab === tab.id
+                      ? "bg-record-fill text-primary-foreground"
+                      : "hover:bg-hover-surface hover:text-card-foreground"
+                  }`}
+                >
+                  {tab.label}
+                </button>
               ))}
             </div>
           )}
           {activeSchedules.some(item => parseDateStr(item.examDate)) && (
-            <button className="record-action" onClick={handleDownloadGroupIcs} disabled={exporting || loading} aria-busy={exporting}>
-              <CalendarRange size="1.2em" />{exporting ? "Exporting…" : `Export ${formatExamTypeLabel(selectedTab)}`}
+            <button
+              type="button"
+              onClick={handleDownloadGroupIcs}
+              disabled={exporting || loading}
+              aria-busy={exporting}
+              className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl bg-record-fill text-primary-foreground hover:bg-primary-hover text-xs sm:text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50"
+            >
+              <CalendarRange className="w-4 h-4 shrink-0" />
+              {exporting ? "Exporting…" : `Export ${formatExamTypeLabel(selectedTab)}`}
             </button>
           )}
         </div>
       </div>
-      {exportError && <p role="alert" className="record-note">Could not save the calendar file. Please try again.</p>}
-      {error && !isNotReleased && <div role="alert" className="record-note">Showing saved exams. {error} <button onClick={load}>Retry</button></div>}
+      {exportError && <p role="alert" className="rounded-2xl bg-card text-card-foreground p-4 shadow-xs text-center text-sm">Could not save the calendar file. Please try again.</p>}
+      {error && !isNotReleased && (
+        <div role="alert" className="rounded-2xl bg-card text-card-foreground p-4 shadow-xs text-center text-sm">
+          Showing saved exams. {error}{" "}
+          <button type="button" onClick={load} className="text-record-ink font-semibold underline cursor-pointer">Retry</button>
+        </div>
+      )}
       {isNotReleased || !groups.length ? (
-        <div className="record-note">The exam schedule is not available for this semester yet. <button onClick={load}>Retry</button></div>
+        <div className="rounded-2xl bg-card text-card-foreground p-6 shadow-xs text-center text-sm">
+          The exam schedule is not available for this semester yet.{" "}
+          <button type="button" onClick={load} className="text-record-ink font-semibold underline cursor-pointer">Retry</button>
+        </div>
       ) : (
-        <div className="grid items-start gap-(--gap) lg:grid-cols-[minmax(16rem,28%)_minmax(0,1fr)]">
-          <aside className="min-w-0 overflow-hidden rounded-3xl bg-card text-card-foreground wrap-anywhere">
+        <div className="grid items-start gap-4 lg:grid-cols-[minmax(16rem,28%)_minmax(0,1fr)]">
+          <aside className="min-w-0 overflow-hidden rounded-3xl liquid-glass text-card-foreground wrap-anywhere">
             {nextExamInfo ? (
               <>
                 <div className="bg-(--tone-2) p-4 lg:p-6">
@@ -395,7 +447,7 @@ export default function ExamSchedulePage() {
               </>
             ) : <p className="p-5">No upcoming exams with a confirmed start time.</p>}
           </aside>
-          <section className="min-w-0 rounded-3xl bg-card text-card-foreground">
+          <section className="min-w-0 rounded-3xl liquid-glass text-card-foreground">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b px-5 py-4">
               <h2 className="font-bold">{activeTabMeta?.label} schedule</h2>
               <p className="text-xs font-medium text-(--record-sub)">{tabStats.totalExams} {tabStats.totalExams === 1 ? "exam" : "exams"} · {tabStats.upcomingExams} upcoming · Span {tabStats.span}</p>

@@ -39,7 +39,7 @@ function ReceiptRow({ item }: { item: Receipt }) {
       <Dialog.Portal>
         <Dialog.Backdrop className="fixed inset-0 z-50 bg-foreground/25 backdrop-blur-sm" />
         <Dialog.Viewport className="fixed inset-0 z-50 grid place-items-center overflow-auto p-4">
-          <Dialog.Popup className="records relative w-full max-w-md overflow-hidden rounded-3xl bg-card text-card-foreground shadow-xl outline-none">
+          <Dialog.Popup className="records relative w-full max-w-md overflow-hidden rounded-3xl liquid-glass text-card-foreground outline-none">
             <div className="bg-(--tone-2) p-6">
               <Dialog.Close aria-label="Close receipt" className="absolute top-4 right-4 rounded-full bg-card p-2 hover:bg-muted"><X className="size-4" /></Dialog.Close>
               <Dialog.Title className="pr-9 text-lg font-bold">Receipt details</Dialog.Title>
@@ -104,17 +104,20 @@ export default function PaymentReceiptsPage() {
   }
 
   return (
-    <div className="desk-page records">
-      <div className="record-toolbar">
-        <h1>Payments</h1>
+    <div className="flex flex-col gap-4 min-w-0">
+      <div className="flex items-center justify-between flex-wrap gap-3">
+        <h1 className="text-2xl sm:text-3xl font-bold leading-tight tracking-tight text-foreground">Payments</h1>
         <DirectorySearch label="Search receipt, date or amount" value={query} onChange={setQuery} />
       </div>
       {error && !isNetworkError(error, isOnline) && (
-        <div role="alert" className="record-note">Showing saved receipts. {error} <button onClick={load}>Retry</button></div>
+        <div role="alert" className="rounded-2xl bg-card text-card-foreground p-4 shadow-xs text-center text-sm">
+          Showing saved receipts. {error}{" "}
+          <button type="button" onClick={load} className="text-record-ink font-semibold underline cursor-pointer">Retry</button>
+        </div>
       )}
       {student ? (
-        <div className="grid min-w-0 items-start gap-(--gap) lg:grid-cols-[minmax(16rem,28%)_minmax(0,1fr)]">
-          <aside className="overflow-hidden rounded-3xl bg-card text-card-foreground">
+        <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(16rem,28%)_minmax(0,1fr)]">
+          <aside className="overflow-hidden rounded-3xl liquid-glass text-card-foreground">
             <div className="bg-(--tone-2) p-5 sm:p-6">
               <h2 className="text-sm font-semibold">Total paid · All receipts</h2>
               <p className="my-2 text-3xl font-bold tracking-tight wrap-anywhere tabular-nums">{currency.format(total)}</p>
@@ -126,7 +129,7 @@ export default function PaymentReceiptsPage() {
               <Field label="Campus code" value={student.campusCode} />
             </dl>
           </aside>
-          <section className="min-w-0 overflow-hidden rounded-3xl bg-card text-card-foreground">
+          <section className="min-w-0 overflow-hidden rounded-3xl liquid-glass text-card-foreground">
             <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:px-6">
               <h2 className="font-bold">Receipt history <span role="status" className="ml-1 text-sm font-medium text-(--record-sub)">{filtered.length}</span></h2>
               {!!years.length && (
@@ -154,7 +157,7 @@ export default function PaymentReceiptsPage() {
             )}
           </section>
         </div>
-      ) : <p className="record-note">No payment receipts are available.</p>}
+      ) : <p className="rounded-2xl bg-card text-card-foreground p-6 shadow-xs text-center text-sm">No payment receipts are available.</p>}
     </div>
   );
 }

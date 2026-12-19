@@ -1,8 +1,17 @@
 import { DesktopSkeleton } from "@/components/DesktopSkeleton";
 import { useEffect, useRef, useState } from "react";
 import {
-  closestTo, format, getDaysInMonth, isBefore, isSameDay, isSameMonth,
-  isValid, parse, setDate, startOfDay, startOfMonth,
+  closestTo,
+  format,
+  getDaysInMonth,
+  isBefore,
+  isSameDay,
+  isSameMonth,
+  isValid,
+  parse,
+  setDate,
+  startOfDay,
+  startOfMonth,
 } from "date-fns";
 import { ArrowUpRight, CalendarCheck, Check, ChevronLeft, ChevronRight, MapPin } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -10,11 +19,23 @@ import { useOfflineData, type UseOfflineDataResult } from "@/hooks/use-offline-d
 import { parseTime } from "@/lib/calendar-export-utils";
 import { authGetSemester } from "@/lib/tauri-auth";
 import {
-  getAcademicCalendarOptions, getAcademicCalendarView, getTimetableWeekly,
-  type CalendarMonthOption, type ScheduleEntry, type WeeklySchedule,
+  getAcademicCalendarOptions,
+  getAcademicCalendarView,
+  getTimetableWeekly,
+  type CalendarMonthOption,
+  type ScheduleEntry,
+  type WeeklySchedule,
 } from "@/lib/features";
 
-const weekdays = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"] as const;
+const weekdays = [
+  "sunday",
+  "monday",
+  "tuesday",
+  "wednesday",
+  "thursday",
+  "friday",
+  "saturday",
+] as const;
 
 export function useToday() {
   const [today, setToday] = useState(() => startOfDay(new Date()));
@@ -41,17 +62,35 @@ function semesterMonths(options: CalendarMonthOption[]) {
   return [...months.values()].sort((a, b) => a.first.getTime() - b.first.getTime());
 }
 
-export function DashboardCalendar({ today }: { today: Date }) {
+export function DashboardCalendar({
+  today,
+  className = "",
+}: {
+  today: Date;
+  className?: string;
+}) {
   const [semester, setSemester] = useState<string>();
   useEffect(() => {
-    authGetSemester().then(active => setSemester(active?.id || "default"))
+    authGetSemester()
+      .then((active) => setSemester(active?.id || "default"))
       .catch(() => setSemester("default"));
   }, []);
 
   return (
-    <aside className="desk-panel desk-calendar">
-      {semester ? <SemesterSchedule semester={semester} today={today} /> : <DesktopSkeleton label="Loading calendar" rows={6}/>}
-      <Link className="desk-full" to="/dashboard/timetable">Full timetable <ArrowUpRight size="1.3em"/></Link>
+    <aside
+      className={`rounded-2xl liquid-glass text-card-foreground p-4 sm:p-5 lg:p-6 min-w-0 flex flex-col ${className}`}
+    >
+      {semester ? (
+        <SemesterSchedule semester={semester} today={today} />
+      ) : (
+        <DesktopSkeleton className="flex-1" label="Loading calendar" rows={6} />
+      )}
+      <Link
+        className="mt-3.5 px-4 py-3 rounded-2xl bg-primary text-primary-foreground hover:bg-primary-hover flex items-center justify-between gap-2 text-xs font-semibold transition-colors"
+        to="/dashboard/timetable"
+      >
+        Full timetable <ArrowUpRight className="w-4 h-4 shrink-0" />
+      </Link>
     </aside>
   );
 }
@@ -67,41 +106,92 @@ function SemesterSchedule({ semester, today }: { semester: string; today: Date }
   const timetable = useOfflineData({
     cacheKey: `${cache}::week`,
     fetcher: () => getTimetableWeekly(semester === "default" ? undefined : semester),
-    transform: week => {
-      // Class reminders read the shared weekly cache.
-      try { localStorage.setItem("deskly::cache::timetable", JSON.stringify(week)); } catch {}
+    transform: (week) => {
+      try {
+        localStorage.setItem("deskly::cache::timetable", JSON.stringify(week));
+      } catch {}
       return week;
     },
   });
 
   const months = semesterMonths(options.data ?? []);
-  const current = months.find(month => isSameMonth(month.first, today));
-  const selected = months.find(month => month.value === chosenMonth)
-    ?? current ?? months.find(month => month.first > today) ?? months[months.length - 1];
+  const current = months.find((month) => isSameMonth(month.first, today));
+  const selected =
+    months.find((month) => month.value === chosenMonth) ??
+    current ??
+    months.find((month) => month.first > today) ??
+    months[months.length - 1];
   const index = months.indexOf(selected);
+
   if (!selected) {
-    return <div className="desk-agenda">
-      <h2>Semester calendar</h2>
-      {options.loading ? <DesktopSkeleton label="Loading dates" rows={6}/> : <>
-        <p>{options.error ? "Calendar unavailable." : "No semester dates available."}</p>
-        <button onClick={options.retry}>Retry</button>
-      </>}
-    </div>;
+    return (
+      <div className="flex-1 min-h-24 overflow-auto">
+        <h2 className="font-semibold text-base sm:text-lg tracking-tight">Semester calendar</h2>
+        {options.loading ? (
+          <DesktopSkeleton label="Loading dates" rows={6} />
+        ) : (
+          <div className="mt-2 space-y-2">
+            <p className="text-xs text-muted-foreground">
+              {options.error ? "Calendar unavailable." : "No semester dates available."}
+            </p>
+            <button
+              type="button"
+              onClick={options.retry}
+              className="text-xs font-semibold text-primary hover:underline cursor-pointer"
+            >
+              Retry
+            </button>
+          </div>
+        )}
+      </div>
+    );
   }
 
-  return <>
-    <div className="desk-row">
-      <h2>{format(selected.first, "MMMM yyyy")}</h2>
-      <button aria-label="Previous month" disabled={index === 0}
-        onClick={() => setChosenMonth(months[index - 1].value)}><ChevronLeft size="1.3em"/></button>
-      <button aria-label="Next month" disabled={index === months.length - 1}
-        onClick={() => setChosenMonth(months[index + 1].value)}><ChevronRight size="1.3em"/></button>
-    </div>
-    {options.isStale && <button onClick={options.retry}>Saved semester dates · Retry</button>}
-    <MonthSchedule key={selected.value} cache={cache} month={selected} today={today}
-      timetable={timetable} onTodayAvailable={setHasToday}
-      returnToday={current && hasToday ? () => setChosenMonth(undefined) : undefined} />
-  </>;
+  return (
+    <>
+      <div className="flex items-center justify-between gap-2 min-w-0">
+        <h2 className="font-semibold text-sm sm:text-base tracking-tight mr-auto truncate whitespace-nowrap">
+          {format(selected.first, "MMMM yyyy")}
+        </h2>
+        <button
+          type="button"
+          aria-label="Previous month"
+          disabled={index === 0}
+          onClick={() => setChosenMonth(months[index - 1].value)}
+          className="p-1.5 rounded-full hover:bg-hover-surface disabled:opacity-30 disabled:cursor-default transition-colors cursor-pointer"
+        >
+          <ChevronLeft className="w-4 h-4" />
+        </button>
+        <button
+          type="button"
+          aria-label="Next month"
+          disabled={index === months.length - 1}
+          onClick={() => setChosenMonth(months[index + 1].value)}
+          className="p-1.5 rounded-full hover:bg-hover-surface disabled:opacity-30 disabled:cursor-default transition-colors cursor-pointer"
+        >
+          <ChevronRight className="w-4 h-4" />
+        </button>
+      </div>
+      {options.isStale && (
+        <button
+          type="button"
+          onClick={options.retry}
+          className="mt-1 text-left text-xs font-semibold text-primary hover:underline cursor-pointer"
+        >
+          Saved semester dates · Retry
+        </button>
+      )}
+      <MonthSchedule
+        key={selected.value}
+        cache={cache}
+        month={selected}
+        today={today}
+        timetable={timetable}
+        onTodayAvailable={setHasToday}
+        returnToday={current && hasToday ? () => setChosenMonth(undefined) : undefined}
+      />
+    </>
+  );
 }
 
 type MonthProps = {
@@ -113,61 +203,148 @@ type MonthProps = {
   returnToday?: () => void;
 };
 
-function MonthSchedule({ cache, month, today, timetable, onTodayAvailable, returnToday }: MonthProps) {
+function MonthSchedule({
+  cache,
+  month,
+  today,
+  timetable,
+  onTodayAvailable,
+  returnToday,
+}: MonthProps) {
   const [picked, setPicked] = useState<number>();
   const calendar = useOfflineData({
     cacheKey: `${cache}::${month.value}`,
     fetcher: () => getAcademicCalendarView(month.value),
   });
   const count = getDaysInMonth(month.first);
-  const available = new Set(calendar.data?.days.map(day => day.date));
-  const days = Array.from({ length: count }, (_, i) => setDate(month.first, i + 1))
-    .filter(day => available.has(day.getDate()));
+  const available = new Set(calendar.data?.days.map((day) => day.date));
+  const days = Array.from({ length: count }, (_, i) => setDate(month.first, i + 1)).filter((day) =>
+    available.has(day.getDate())
+  );
   const includesToday = available.has(today.getDate());
   const thisMonth = isSameMonth(month.first, today);
   useEffect(() => {
     if (thisMonth) onTodayAvailable(includesToday);
   }, [thisMonth, includesToday, onTodayAvailable]);
 
-  const date = days.find(day => day.getDate() === picked) ?? closestTo(today, days);
+  const date = days.find((day) => day.getDate() === picked) ?? closestTo(today, days);
   if (!date) {
-    return <div className="desk-agenda">
-      {calendar.loading ? <DesktopSkeleton label="Loading dates" rows={6}/> : <>
-        <p>{calendar.error ? "Calendar unavailable." : "No dates available this month."}</p>
-        <button onClick={calendar.retry}>Retry</button>
-      </>}
-    </div>;
+    return (
+      <div className="flex-1 min-h-24 overflow-auto mt-3">
+        {calendar.loading ? (
+          <DesktopSkeleton label="Loading dates" rows={6} />
+        ) : (
+          <div className="space-y-2">
+            <p className="text-xs text-muted-foreground">
+              {calendar.error ? "Calendar unavailable." : "No dates available this month."}
+            </p>
+            <button
+              type="button"
+              onClick={calendar.retry}
+              className="text-xs font-semibold text-primary hover:underline cursor-pointer"
+            >
+              Retry
+            </button>
+          </div>
+        )}
+      </div>
+    );
   }
 
   const classes = timetable.data?.[weekdays[date.getDay()]] ?? [];
-  return <>
-    {calendar.isStale && <button onClick={calendar.retry}>Saved dates · Retry</button>}
-    <div className="desk-days">
-      {weekdays.map(day => <strong key={day}>{day.slice(0, 2)}</strong>)}
-      {days.map(day => (
-        <button key={day.getDate()}
-          style={{
-            gridColumnStart: day.getDay() + 1,
-            gridRowStart: 2 + Math.floor((month.first.getDay() + day.getDate() - 1) / 7),
-          }}
-          aria-label={format(day, "EEEE, MMMM d, yyyy")} aria-pressed={isSameDay(day, date)}
-          aria-current={isSameDay(day, today) ? "date" : undefined}
-          onClick={() => setPicked(isSameDay(day, today) ? undefined : day.getDate())}>
-          {day.getDate()}
+  return (
+    <>
+      {calendar.isStale && (
+        <button
+          type="button"
+          onClick={calendar.retry}
+          className="mt-1 text-left text-xs font-semibold text-primary hover:underline cursor-pointer"
+        >
+          Saved dates · Retry
         </button>
-      ))}
-    </div>
-    <div className="desk-row desk-date">
-      <h2>{isSameDay(date, today) ? "Today’s classes" : format(date, "EEE, d MMM")}</h2>
-      {!!classes.length && <span>{classes.length}</span>}
-      {!isSameDay(date, today) && returnToday &&
-        <button onClick={() => { setPicked(undefined); returnToday(); }}>Today</button>}
-    </div>
-    {timetable.isStale && <button onClick={timetable.retry}>Saved timetable · Retry sync</button>}
-    {timetable.error ? <button onClick={timetable.retry}>Timetable unavailable. Retry</button>
-      : timetable.loading ? <DesktopSkeleton label="Loading classes"/>
-      : <Timeline key={date.getTime()} date={date} today={today} classes={classes} />}
-  </>;
+      )}
+      <div className="grid grid-cols-7 justify-items-center my-3.5 gap-y-1 text-xs">
+        {weekdays.map((day) => (
+          <strong key={day} className="capitalize font-semibold mb-1 text-muted-foreground">
+            {day.slice(0, 2)}
+          </strong>
+        ))}
+        {days.map((day) => {
+          const isSelected = isSameDay(day, date);
+          const isCurrent = isSameDay(day, today);
+          return (
+            <button
+              key={day.getDate()}
+              type="button"
+              style={{
+                gridColumnStart: day.getDay() + 1,
+                gridRowStart: 2 + Math.floor((month.first.getDay() + day.getDate() - 1) / 7),
+              }}
+              aria-label={format(day, "EEEE, MMMM d, yyyy")}
+              aria-pressed={isSelected}
+              aria-current={isCurrent ? "date" : undefined}
+              onClick={() => setPicked(isSameDay(day, today) ? undefined : day.getDate())}
+              className={`w-full max-w-8 aspect-square rounded-full grid place-items-center tabular-nums transition-colors cursor-pointer ${
+                isSelected
+                  ? "bg-primary text-primary-foreground hover:bg-primary-hover"
+                  : isCurrent
+                    ? "ring-1 ring-inset ring-primary hover:bg-hover-surface"
+                    : "hover:bg-hover-surface text-card-foreground"
+              }`}
+            >
+              {day.getDate()}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="flex items-center justify-between gap-2 border-t border-divider pt-3.5 mb-2.5">
+        <h2 className="font-semibold text-sm sm:text-base tracking-tight">
+          {isSameDay(date, today) ? "Today’s classes" : format(date, "EEE, d MMM")}
+        </h2>
+        {!!classes.length && (
+          <span className="mr-auto px-2 py-0.5 rounded-full bg-muted text-muted-foreground text-xs font-semibold tabular-nums">
+            {classes.length}
+          </span>
+        )}
+        {!isSameDay(date, today) && returnToday && (
+          <button
+            type="button"
+            onClick={() => {
+              setPicked(undefined);
+              returnToday();
+            }}
+            className="text-xs font-semibold text-primary hover:underline cursor-pointer"
+          >
+            Today
+          </button>
+        )}
+      </div>
+
+      {timetable.isStale && (
+        <button
+          type="button"
+          onClick={timetable.retry}
+          className="mb-2 text-left text-xs font-semibold text-primary hover:underline cursor-pointer"
+        >
+          Saved timetable · Retry sync
+        </button>
+      )}
+      {timetable.error ? (
+        <button
+          type="button"
+          onClick={timetable.retry}
+          className="text-left text-xs font-semibold text-primary hover:underline cursor-pointer"
+        >
+          Timetable unavailable. Retry
+        </button>
+      ) : timetable.loading ? (
+        <DesktopSkeleton label="Loading classes" />
+      ) : (
+        <Timeline key={date.getTime()} date={date} today={today} classes={classes} />
+      )}
+    </>
+  );
 }
 
 function minutes(time: string) {
@@ -180,11 +357,19 @@ function currentMinute() {
   return now.getHours() * 60 + now.getMinutes();
 }
 
-function Timeline({ date, today, classes }: { date: Date; today: Date; classes: ScheduleEntry[] }) {
+function Timeline({
+  date,
+  today,
+  classes,
+}: {
+  date: Date;
+  today: Date;
+  classes: ScheduleEntry[];
+}) {
   const [now, setNow] = useState(currentMinute);
   const agenda = useRef<HTMLDivElement>(null);
   const isToday = isSameDay(date, today);
-  const next = isToday ? classes.findIndex(entry => minutes(entry.startTime) > now) : -1;
+  const next = isToday ? classes.findIndex((entry) => minutes(entry.startTime) > now) : -1;
 
   useEffect(() => {
     if (!isToday) return;
@@ -202,27 +387,92 @@ function Timeline({ date, today, classes }: { date: Date; today: Date; classes: 
   }, [classes]);
 
   return (
-    <div ref={agenda} className="desk-agenda" aria-live="polite">
+    <div
+      ref={agenda}
+      className="relative flex-1 min-h-32 lg:basis-0 overflow-auto custom-scrollbar pr-0.5"
+      aria-live="polite"
+    >
       {!classes.length && (
-        <div className="desk-free">
-          <CalendarCheck size="1.8em" strokeWidth={1.5} />
-          <p>No classes scheduled for {format(date, "EEEE")}.</p>
+        <div className="grid justify-items-center text-center gap-1.5 py-5 px-3 rounded-2xl bg-muted text-primary">
+          <CalendarCheck className="w-6 h-6 stroke-[1.5]" />
+          <p className="text-xs text-muted-foreground">
+            No classes scheduled for {format(date, "EEEE")}.
+          </p>
         </div>
       )}
       {classes.map((entry, index) => {
         const finished = isBefore(date, today) || (isToday && minutes(entry.endTime) <= now);
         const live = isToday && !finished && minutes(entry.startTime) <= now;
-        const state = finished ? "Completed" : live ? "Now" : index === next ? "Up next" : "Upcoming";
+        const state = finished
+          ? "Completed"
+          : live
+            ? "Now"
+            : index === next
+              ? "Up next"
+              : "Upcoming";
+
+        const isLast = index === classes.length - 1;
+        const markerCls = finished
+          ? "bg-success text-primary-foreground"
+          : live
+            ? "bg-chart-3 text-primary-foreground ring-2 ring-tone-4"
+            : state === "Up next"
+              ? "bg-primary text-primary-foreground"
+              : "bg-muted-foreground border-2 border-card";
+        const surfaceCls =
+          live ? "bg-tone-4" : state === "Up next" ? "bg-tone-2" : "bg-muted";
+        const statusCls = finished
+          ? "text-success"
+          : live
+            ? "text-warning"
+            : state === "Up next"
+              ? "text-primary"
+              : "text-muted-foreground";
+
         return (
-          <article className="desk-class" data-state={state} key={index}>
-            <span className="desk-marker" aria-hidden="true">{finished && <Check size="1em" strokeWidth={3}/>}</span>
-            <div className="desk-session">
-              <div className="desk-times">
-                <span><time>{entry.startTime}</time> – <time>{entry.endTime}</time></span>
-                <strong className={state === "Upcoming" ? "sr-only" : undefined}>{state}</strong>
+          <article
+            data-state={state}
+            key={index}
+            className={`relative grid grid-cols-[auto_minmax(0,1fr)] gap-x-2.5 items-start text-xs ${
+              isLast ? "" : "pb-2.5"
+            }`}
+          >
+            {!isLast && (
+              <span
+                aria-hidden="true"
+                className={`absolute top-5 -bottom-2 left-[7px] w-0.5 ${
+                  finished ? "bg-success/40" : "bg-muted"
+                }`}
+              />
+            )}
+            <span
+              aria-hidden="true"
+              className={`relative z-10 mt-2.5 w-4 h-4 rounded-full grid place-items-center ring-2 ring-card ${markerCls}`}
+            >
+              {finished && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+            </span>
+            <div className={`grid gap-1 p-3 rounded-2xl break-words ${surfaceCls}`}>
+              <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] font-semibold text-muted-foreground tabular-nums">
+                <span className="whitespace-nowrap">
+                  <time>{entry.startTime}</time> – <time>{entry.endTime}</time>
+                </span>
+                <strong className={state === "Upcoming" ? "sr-only" : `font-bold ${statusCls}`}>
+                  {state}
+                </strong>
               </div>
-              <h3>{entry.courseTitle || entry.courseCode}</h3>
-              {entry.venue && <small><MapPin size="1em" />{entry.venue}</small>}
+              <h3
+                className={`text-[13px] font-semibold leading-snug tracking-tight ${
+                  finished ? "text-muted-foreground" : "text-foreground"
+                }`}
+              >
+                {entry.courseTitle || entry.courseCode}
+              </h3>
+              {entry.venue && (
+                <small className="flex items-center gap-1 text-[11px] text-muted-foreground">
+                  <MapPin className="w-3 h-3 shrink-0" />
+                  {entry.venue}
+                </small>
+              )}
             </div>
           </article>
         );

@@ -130,7 +130,7 @@ function Sk({ className = "" }: { className?: string }) {
 
 function DetailSkeleton() {
   return (
-    <div role="status" aria-label="Loading page" aria-busy="true" className="desk-loading w-full space-y-5">
+    <div role="status" aria-label="Loading page" aria-busy="true" className="w-full space-y-5 pointer-events-none">
       <div className="flex items-center gap-3 pb-4 border-b border-border">
         <Sk className="w-8 h-8 rounded" />
         <div className="space-y-2 flex-1">
@@ -268,10 +268,10 @@ export default function AttendanceDetailPage() {
   const canSkipSlots = canSkip > 0 ? Math.floor(canSkip / multiplier) : 0;
 
   return (
-    <div className="desk-page">
+    <div className="flex flex-col gap-5 min-w-0">
 
       {/* ── Header ── */}
-      <header className="pb-4 border-b border-border">
+      <header className="rounded-2xl liquid-glass text-card-foreground p-5 sm:p-6">
         <button
           onClick={() => navigate("/dashboard/attendance")}
           className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground transition-colors mb-3 group cursor-pointer bg-transparent border-none p-0"
@@ -316,60 +316,60 @@ export default function AttendanceDetailPage() {
         </div>
       </header>
 
-      {/* ── Summary Stats Grid (2 horizontal rows on smaller screens, 5 columns on desktop lg+) ── */}
-      <div className="desk-metrics grid grid-cols-6 lg:grid-cols-5 gap-y-6 py-6 border-b border-border">
+      {/* ── Summary Stats Grid ── */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
         
         {/* Total Slots */}
-        <div className="col-span-2 lg:col-span-1 flex flex-col gap-1.5 pl-2">
-          <span className="text-2xl font-black text-foreground leading-none">{totalSlots}</span>
+        <div className="rounded-2xl bg-tone-1 p-4 sm:p-5 flex flex-col gap-1.5">
+          <span className="text-2xl font-bold text-foreground leading-none tabular-nums">{totalSlots}</span>
           <div className="flex items-center gap-1.5 text-muted-foreground">
-            <Calendar className="w-3.5 h-3.5 text-primary shrink-0 opacity-60" />
-            <span className="text-xs font-bold uppercase tracking-wider">Total Slots</span>
+            <Calendar className="w-3.5 h-3.5 text-primary shrink-0" />
+            <span className="text-xs font-semibold">Total Slots</span>
           </div>
         </div>
 
         {/* Present */}
-        <div className="col-span-2 lg:col-span-1 flex flex-col gap-1.5 pl-4 border-l border-border">
-          <span className="text-2xl font-black text-foreground leading-none">{normalPresentSlots}</span>
+        <div className="rounded-2xl bg-tone-2 p-4 sm:p-5 flex flex-col gap-1.5">
+          <span className="text-2xl font-bold text-foreground leading-none tabular-nums">{normalPresentSlots}</span>
           <div className="flex items-center gap-1.5 text-muted-foreground">
-            <CheckCircle2 className="w-3.5 h-3.5 text-success shrink-0 opacity-80" />
-            <span className="text-xs font-bold uppercase tracking-wider">Present</span>
+            <CheckCircle2 className="w-3.5 h-3.5 text-success shrink-0" />
+            <span className="text-xs font-semibold">Present</span>
           </div>
         </div>
 
         {/* OD Slots */}
-        <div className="col-span-2 lg:col-span-1 flex flex-col gap-1.5 pl-4 border-l border-border">
-          <span className="text-2xl font-black text-primary leading-none">{odSlots}</span>
+        <div className="rounded-2xl bg-tone-3 p-4 sm:p-5 flex flex-col gap-1.5">
+          <span className="text-2xl font-bold text-primary leading-none tabular-nums">{odSlots}</span>
           <div className="flex items-center gap-1.5 text-muted-foreground">
-            <Award className="w-3.5 h-3.5 text-primary shrink-0 opacity-60" />
-            <span className="text-xs font-bold uppercase tracking-wider">OD Slots</span>
+            <Award className="w-3.5 h-3.5 text-primary shrink-0" />
+            <span className="text-xs font-semibold">OD Slots</span>
           </div>
         </div>
 
         {/* Absent */}
-        <div className="col-span-3 lg:col-span-1 flex flex-col gap-1.5 pt-4 lg:pt-0 pl-2 lg:pl-6 border-t lg:border-t-0 lg:border-l border-border">
-          <span className="text-2xl font-black text-foreground leading-none">{calculatedAbsentSlots}</span>
+        <div className="rounded-2xl bg-tone-4 p-4 sm:p-5 flex flex-col gap-1.5">
+          <span className="text-2xl font-bold text-foreground leading-none tabular-nums">{calculatedAbsentSlots}</span>
           <div className="flex items-center gap-1.5 text-muted-foreground">
-            <XCircle className="w-3.5 h-3.5 text-danger-text shrink-0 opacity-80" />
-            <span className="text-xs font-bold uppercase tracking-wider">Absent</span>
+            <XCircle className="w-3.5 h-3.5 text-danger-text shrink-0" />
+            <span className="text-xs font-semibold">Absent</span>
           </div>
         </div>
 
         {/* Can Miss / Need to Attend */}
-        <div className="col-span-3 lg:col-span-1 flex flex-col gap-1.5 pt-4 lg:pt-0 pl-4 lg:pl-6 border-t lg:border-t-0 border-l lg:border-l border-border">
+        <div className="col-span-2 sm:col-span-1 rounded-2xl bg-tone-1 p-4 sm:p-5 flex flex-col gap-1.5">
           <div className="flex items-baseline gap-1.5 leading-none">
-            <span className={`text-2xl font-black leading-none ${needSlots > 0 ? "text-danger-text" : canSkipSlots > 0 ? "text-success" : "text-foreground"}`}>
+            <span className={`text-2xl font-bold leading-none tabular-nums ${needSlots > 0 ? "text-danger-text" : canSkipSlots > 0 ? "text-success" : "text-foreground"}`}>
               {needSlots > 0 ? needSlots : canSkipSlots > 0 ? canSkipSlots : 0}
             </span>
             {needSlots > 0 ? (
-              <span className="text-xs text-danger-text font-bold uppercase tracking-wider">to 75%</span>
+              <span className="text-xs text-danger-text font-semibold">to 75%</span>
             ) : canSkipSlots > 0 ? (
-              <span className="text-xs text-success font-bold uppercase tracking-wider">to skip</span>
+              <span className="text-xs text-success font-semibold">to skip</span>
             ) : null}
           </div>
           <div className="flex items-center gap-1.5 text-muted-foreground">
-            <BarChart3 className="w-3.5 h-3.5 text-primary shrink-0 opacity-60" />
-            <span className="text-xs font-bold uppercase tracking-wider">
+            <BarChart3 className="w-3.5 h-3.5 text-primary shrink-0" />
+            <span className="text-xs font-semibold">
               {needSlots > 0 ? "Need to Attend" : "Can Miss"}
             </span>
           </div>
@@ -377,7 +377,7 @@ export default function AttendanceDetailPage() {
       </div>
 
       {/* ── Date-wise Log ────────────────────────────────────────────────────── */}
-      <div className="desk-sheet space-y-3">
+      <div className="rounded-2xl liquid-glass text-card-foreground p-5 sm:p-6 space-y-3">
         <div className="flex items-center justify-between pb-2 border-b border-border">
           <div>
             <h2 className="text-xs font-bold text-primary uppercase tracking-widest leading-none">Session Log</h2>
@@ -407,7 +407,7 @@ export default function AttendanceDetailPage() {
             </div>
           )
         ) : (
-          <div className="desk-records flex flex-col divide-y divide-border/10">
+          <div className="flex flex-col divide-y divide-divider">
             {details.map((row, i) => (
               <div
                 key={`${row.serialNo}-${i}`}

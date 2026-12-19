@@ -73,19 +73,21 @@ export default function DesktopOdPage() {
   if (!odDetails && !loading && (isOnline === false || isNetworkError(error, isOnline))) {
     return <OfflineDisplay onRetry={load} />;
   }
-  if (authLoading || (loading && !odDetails)) return <DirectoryLoading label="Loading on-duty events" rows />;
+  if (authLoading || (loading && !odDetails)) return <DirectoryLoading label="Loading on-duty events" variant="od" />;
   if (error && !odDetails) return <ErrorDisplay message={error} onRetry={load} />;
 
   return (
-    <div className="desk-page records">
+    <div className="flex flex-col gap-4 min-w-0">
       <DirectoryHeading title="On Duty">
         <DirectorySearch label="Search events, dates or times" value={searchQuery} onChange={setSearchQuery} />
       </DirectoryHeading>
       {error && !isNetworkError(error, isOnline) && (
-        <div className="record-note" role="alert">{error} <Button variant="link" onClick={load}>Retry</Button></div>
+        <div className="rounded-2xl bg-card text-card-foreground p-4 shadow-xs text-center text-sm" role="alert">
+          {error} <Button variant="link" onClick={load}>Retry</Button>
+        </div>
       )}
-      <div className="grid items-start gap-(--gap) lg:grid-cols-[1fr_3fr]">
-        <dl className="grid grid-cols-2 gap-(--gap) lg:grid-cols-1">
+      <div className="grid items-start gap-4 lg:grid-cols-[1fr_3fr]">
+        <dl className="grid grid-cols-2 gap-4 lg:grid-cols-1">
           {[
             { label: "OD hours", value: totalCount, icon: Clock, tone: "bg-(--tone-1)" },
             { label: "Total events", value: records.length, icon: Award, tone: "bg-(--tone-2)" },

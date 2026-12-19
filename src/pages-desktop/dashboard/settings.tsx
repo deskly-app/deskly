@@ -330,22 +330,33 @@ export default function SettingsPage() {
 
   if (authLoading) {
     return (
-      <div className="w-full space-y-10 pb-16">
+      <div className="w-full space-y-8 sm:space-y-10 pb-16" role="status" aria-label="Loading settings" aria-busy="true">
         <div className="pb-6 sm:pb-8 border-b border-border/10 space-y-3">
           <Skeleton className="h-3 w-28" />
-          <Skeleton className="h-12 w-48" />
+          <Skeleton className="h-10 w-44" />
           <Skeleton className="h-4 w-72" />
         </div>
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-12">
-          <div className="space-y-6">
-            <Skeleton className="h-4 w-24" />
-            <Skeleton className="h-16 w-full" />
-            <Skeleton className="h-16 w-full" />
-          </div>
-          <div className="space-y-6">
-            <Skeleton className="h-4 w-24" />
-            <Skeleton className="h-24 w-full" />
-          </div>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+          {[0, 1].map((col) => (
+            <div key={col} className="space-y-6">
+              {[0, 1].map((card) => (
+                <div key={card} className="liquid-glass rounded-2xl p-5 sm:p-6 space-y-5">
+                  <Skeleton className="h-3.5 w-28" />
+                  <div className="divide-y divide-border/10">
+                    {[0, 1].map((row) => (
+                      <div key={row} className="py-4 first:pt-2 last:pb-0 flex items-center justify-between gap-4">
+                        <div className="space-y-1.5 flex-1">
+                          <Skeleton className="h-4 w-36" />
+                          <Skeleton className="h-3 w-56" />
+                        </div>
+                        <Skeleton className="h-9 w-36 rounded-xl shrink-0" />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ))}
         </div>
       </div>
     );
@@ -367,13 +378,13 @@ export default function SettingsPage() {
       </header>
 
       {/* ── Grid: equal 2 columns on desktop ── */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-12 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
 
         {/* Left Column: Preferences & Notifications */}
-        <div className="space-y-10 min-w-0">
+        <div className="space-y-6 min-w-0">
 
           {/* Preferences */}
-          <section>
+          <section className="liquid-glass rounded-2xl p-5 sm:p-6">
             <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-widest text-muted-foreground/35 pb-3 border-b border-border/10">
               Preferences
             </p>
@@ -447,7 +458,7 @@ export default function SettingsPage() {
           </section>
 
           {/* Notifications */}
-          <section>
+          <section className="liquid-glass rounded-2xl p-5 sm:p-6">
             <div className="flex items-center justify-between pb-3 border-b border-border/10">
               <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-widest text-muted-foreground/35">
                 Notifications
@@ -576,7 +587,7 @@ export default function SettingsPage() {
         <aside className="lg:pl-12 lg:border-l border-border/10 pt-8 lg:pt-0 border-t lg:border-t-0 space-y-10 min-w-0">
 
           {/* Software Update */}
-          <section>
+          <section className="liquid-glass rounded-2xl p-5 sm:p-6">
             <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-widest text-muted-foreground/35 pb-3 border-b border-border/10">
               System
             </p>
@@ -700,7 +711,7 @@ export default function SettingsPage() {
           </section>
 
           {/* Navigation & Account */}
-          <section>
+          <section className="liquid-glass rounded-2xl p-5 sm:p-6">
             <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-widest text-muted-foreground/35 pb-3 border-b border-border/10">
               Account &amp; Tools
             </p>

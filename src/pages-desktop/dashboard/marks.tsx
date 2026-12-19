@@ -1,5 +1,4 @@
 import { useState, useMemo } from "react";
-import { BookOpen, Check, Clock3, FlaskConical, Layers3 } from "lucide-react";
 import { Tabs } from "@base-ui/react/tabs";
 import { invoke } from "@tauri-apps/api/core";
 import { useAuth } from "@/hooks/useAuth";
@@ -54,61 +53,13 @@ function weightedTotals(marks: AssessmentMark[]) {
   };
 }
 
-function CourseOption({ course, active, onSelect }: {
-  course: StudentMarkEntry;
-  active: boolean;
-  onSelect: () => void;
-}) {
-  const marks = course.assessments ?? [];
-  const { score, weight } = weightedTotals(marks);
-  const lab = /lab|practical/i.test(course.courseType) || /^L\d/i.test(course.slot);
-  const Icon = lab ? FlaskConical : BookOpen;
-  return (
-    <button type="button" aria-pressed={active} onClick={onSelect}
-      className="group flex w-full items-start gap-3 rounded-2xl p-3 text-left transition-colors hover:bg-muted/70 aria-pressed:bg-(--tone-2) aria-pressed:ring-1 aria-pressed:ring-primary/25 xl:p-4">
-      <span title={course.courseType} className={`grid size-10 shrink-0 place-items-center rounded-xl text-card-foreground group-aria-pressed:bg-(--record-fill) group-aria-pressed:text-primary-foreground ${lab ? "bg-(--tone-3)" : "bg-(--tone-1)"}`}>
-        <Icon aria-hidden className="size-5" />
-        <span className="sr-only">{course.courseType}</span>
-      </span>
-      <span className="min-w-0 flex-1 wrap-anywhere">
-        <span className="flex items-center justify-between gap-1 text-xs font-medium text-(--record-sub)">
-          <span>{course.courseCode}{course.slot && " · " + course.slot}</span>
-          {active && <Check className="size-4 shrink-0 text-(--record-ink)" strokeWidth={3} />}
-        </span>
-        <strong className="mt-1 block text-sm leading-snug group-aria-pressed:text-(--record-ink)">{course.courseTitle}</strong>
-        {marks.length ? (
-          <span className="mt-2.5 block">
-            <span className="flex flex-wrap items-baseline justify-between gap-x-2 text-xs text-(--record-sub)">
-              <span>{marks.length} {marks.length === 1 ? "assessment" : "assessments"}</span>
-              {weight > 0 && (
-                <span className="tabular-nums">
-                  <span className="sr-only">Weighted score on graded work </span>
-                  <b className="text-card-foreground">{Number(score.toFixed(2))}</b> / {Number(weight.toFixed(2))}
-                </span>
-              )}
-            </span>
-            {weight > 0 && (
-              <span aria-hidden className="mt-1.5 block h-1 overflow-hidden rounded-full bg-foreground/10">
-                <span className="block h-full rounded-full bg-primary/60 group-aria-pressed:bg-primary"
-                  style={{ width: Math.min(100, Math.max(0, 100 * score / weight)) + "%" }} />
-              </span>
-            )}
-          </span>
-        ) : (
-          <span className="mt-2 flex items-center gap-1.5 text-xs text-(--record-sub)"><Clock3 className="size-3.5" />Awaiting marks</span>
-        )}
-      </span>
-    </button>
-  );
-}
-
 function CourseMarks({ course }: { course: StudentMarkEntry }) {
   const marks = course.assessments ?? [];
   const { score, weight } = weightedTotals(marks);
   const [tab, setTab] = useState("overview");
   const keys = marks.map((mark, i) => [mark.slNo, mark.markTitle, i].join("-"));
   return (
-    <section className="lg:sticky lg:top-5 min-w-0 overflow-hidden rounded-3xl bg-card text-card-foreground wrap-anywhere tabular-nums">
+    <section className="lg:sticky lg:top-5 min-w-0 overflow-hidden rounded-3xl liquid-glass text-card-foreground wrap-anywhere tabular-nums">
       <div className="flex flex-wrap items-center justify-between gap-5 bg-(--tone-2) p-5 sm:p-7">
         <div className="min-w-0 flex-1 basis-64">
           <p className="text-xs font-semibold text-(--record-ink)">{[course.courseCode, course.slot, course.courseType].filter(Boolean).join(" · ")}</p>
@@ -221,39 +172,44 @@ export default function MarksPage() {
   const count = published.reduce((sum, course) => sum + course.assessments.length, 0);
   const active = filteredCourses.find(c => courseId(c) === selected) ?? filteredCourses[0];
   return (
-    <div className="desk-page records">
-      <div className="record-toolbar">
-        <div>
-          <h1>My Marks</h1>
-          <p className="record-caption">{published.length} of {data.length} courses with marks · {count} assessments</p>
+    <div className="flex flex-col gap-4 xl:gap-5 min-w-0">
+      <div className="flex items-center justify-between flex-wrap gap-3">
+        <div className="min-w-0">
+          <h1 className="text-2xl sm:text-3xl font-bold leading-tight tracking-tight text-foreground">My Marks</h1>
+          <p className="text-xs sm:text-sm text-record-sub mt-1">{published.length} of {data.length} courses with marks · {count} assessments</p>
         </div>
         <DirectorySearch label="Search code, title or faculty" value={searchQuery} onChange={setSearchQuery} />
       </div>
-      {error && <div role="alert" className="record-note">Showing saved marks. {error} <button onClick={load}>Retry</button></div>}
+      {error && (
+        <div role="alert" className="rounded-2xl bg-card text-card-foreground p-4 shadow-xs text-center text-sm">
+          Showing saved marks. {error}{" "}
+          <button type="button" onClick={load} className="text-record-ink font-semibold underline cursor-pointer">Retry</button>
+        </div>
+      )}
       {active ? (
-        <div className="grid items-start gap-(--gap) lg:grid-cols-[minmax(20rem,30%)_minmax(0,1fr)]">
+        <div className="grid items-start gap-4 xl:gap-5 lg:grid-cols-[minmax(11rem,16%)_minmax(0,1fr)]">
           <Select value={courseId(active)} onValueChange={setSelected}>
             <SelectTrigger aria-label="Choose course" className="h-auto min-w-0 gap-2 rounded-2xl bg-card py-3 text-left text-sm lg:hidden [&>span]:line-clamp-none">
               <SelectValue />
             </SelectTrigger>
             <SelectContent className="max-w-[var(--radix-select-trigger-width)] rounded-xl">
               {filteredCourses.map(c => (
-                <SelectItem key={courseId(c)} value={courseId(c)}>{c.courseCode} · {c.courseTitle} · {c.slot}</SelectItem>
+                <SelectItem key={courseId(c)} value={courseId(c)}>{c.courseCode}</SelectItem>
               ))}
             </SelectContent>
           </Select>
-          <nav aria-label="Courses" className="hidden min-w-0 rounded-3xl bg-card text-card-foreground lg:block">
-            <div className="flex items-center gap-2.5 border-b px-5 py-4">
-              <Layers3 className="size-5 text-(--record-ink)" />
-              <h2 className="text-base font-bold">Courses</h2>
-              <span className="ml-auto rounded-full bg-muted px-2.5 py-1 text-xs font-semibold tabular-nums">{filteredCourses.length}</span>
-            </div>
-            <div className="space-y-1 p-2.5">
+          <nav aria-label="Courses" className="hidden min-w-0 rounded-3xl liquid-glass p-2.5 text-card-foreground lg:block">
+            <h2 className="px-3 py-2 text-sm font-semibold text-(--record-sub)">Courses</h2>
+            <ul className="space-y-1">
               {filteredCourses.map(course => (
-                <CourseOption key={courseId(course)} course={course} active={course === active}
-                  onSelect={() => setSelected(courseId(course))} />
+                <li key={courseId(course)}>
+                  <button type="button" aria-pressed={course === active} onClick={() => setSelected(courseId(course))}
+                    className="w-full rounded-xl px-3 py-3 text-left text-sm font-semibold tracking-wide wrap-anywhere hover:bg-muted aria-pressed:bg-(--record-fill) aria-pressed:text-primary-foreground">
+                    {course.courseCode}
+                  </button>
+                </li>
               ))}
-            </div>
+            </ul>
           </nav>
           <CourseMarks key={courseId(active)} course={active} />
         </div>

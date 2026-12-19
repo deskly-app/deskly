@@ -1,6 +1,6 @@
 [package]
 name = "deskly-tauri"
-version = "7.1.6"
+version = "7.1.7"
 description = "A Tauri App"
 authors = ["you"]
 edition = "2021"

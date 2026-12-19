@@ -8,8 +8,8 @@ import { cn } from "@/lib/utils";
 
 export function DirectoryHeading({ title, children }: { title: string; children?: ReactNode }) {
   return (
-    <div className="record-toolbar">
-      <h1>{title}</h1>
+    <div className="flex items-center justify-between flex-wrap gap-3">
+      <h1 className="text-2xl sm:text-3xl font-bold leading-tight tracking-tight text-foreground">{title}</h1>
       {children}
     </div>
   );
@@ -29,18 +29,198 @@ export function DirectorySearch({ value, onChange, label }: {
   );
 }
 
-export function DirectoryLoading({ label, rows = false }: { label: string; rows?: boolean }) {
+export function DirectoryLoading({
+  label,
+  rows = false,
+  variant,
+}: {
+  label: string;
+  rows?: boolean;
+  variant?: "profile" | "faculty" | "od" | "curriculum" | "courses";
+}) {
+  const mode = variant ?? (rows ? "courses" : "faculty");
+
+  if (mode === "profile") {
+    return (
+      <div className="flex flex-col gap-4 min-w-0" aria-busy="true" aria-label={label} role="status">
+        <Skeleton className="h-8 w-40 rounded-xl" />
+        {/* Hero Card */}
+        <div className="rounded-3xl liquid-glass p-5 sm:p-7 grid items-center gap-6 lg:grid-cols-[1.4fr_1fr]">
+          <div className="flex items-center gap-5">
+            <Skeleton className="size-24 sm:size-32 rounded-2xl shrink-0" />
+            <div className="space-y-2.5 flex-1">
+              <Skeleton className="h-6 w-20 rounded-full" />
+              <Skeleton className="h-7 w-3/4 rounded-lg" />
+              <Skeleton className="h-4 w-2/3 rounded" />
+            </div>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            {Array.from({ length: 2 }, (_, i) => (
+              <div key={i} className="space-y-1.5">
+                <Skeleton className="h-3 w-28 rounded" />
+                <Skeleton className="h-5 w-36 rounded" />
+              </div>
+            ))}
+          </div>
+        </div>
+        {/* Personal & Proctor 2-column Cards */}
+        <div className="grid gap-4 lg:grid-cols-2">
+          {Array.from({ length: 2 }, (_, cardIdx) => (
+            <div key={cardIdx} className="rounded-3xl liquid-glass p-5 sm:p-7 space-y-6">
+              <div className="flex items-center gap-3">
+                <Skeleton className="size-5 rounded-md" />
+                <Skeleton className="h-6 w-36 rounded-lg" />
+              </div>
+              <div className="grid grid-cols-2 gap-5">
+                {Array.from({ length: 6 }, (_, i) => (
+                  <div key={i} className="space-y-1.5">
+                    <Skeleton className="h-3 w-24 rounded" />
+                    <Skeleton className="h-4 w-32 rounded" />
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (mode === "od") {
+    return (
+      <div className="flex flex-col gap-4 min-w-0" aria-busy="true" aria-label={label} role="status">
+        <div className="flex items-center justify-between flex-wrap gap-3">
+          <Skeleton className="h-8 w-36 rounded-xl" />
+          <Skeleton className="h-10 w-full sm:w-80 rounded-xl" />
+        </div>
+        <div className="grid items-start gap-4 lg:grid-cols-[1fr_3fr]">
+          <div className="grid grid-cols-2 gap-4 lg:grid-cols-1">
+            <div className="space-y-3 rounded-2xl p-5 bg-tone-1">
+              <Skeleton className="h-4 w-24 rounded" />
+              <Skeleton className="h-8 w-16 rounded-lg" />
+            </div>
+            <div className="space-y-3 rounded-2xl p-5 bg-tone-2">
+              <Skeleton className="h-4 w-28 rounded" />
+              <Skeleton className="h-8 w-16 rounded-lg" />
+            </div>
+          </div>
+          <div className="rounded-3xl liquid-glass overflow-hidden">
+            <div className="flex items-center justify-between border-b border-divider p-5 sm:px-6">
+              <Skeleton className="h-6 w-40 rounded-lg" />
+              <Skeleton className="h-4 w-24 rounded" />
+            </div>
+            <div className="divide-y divide-divider px-5 sm:px-6">
+              {Array.from({ length: 5 }, (_, i) => (
+                <div key={i} className="grid gap-3 py-5 md:grid-cols-[1fr_2fr_1fr] md:items-center">
+                  <Skeleton className="h-4 w-28 rounded" />
+                  <div className="space-y-2">
+                    <Skeleton className="h-5 w-3/4 rounded" />
+                    <Skeleton className="h-3.5 w-1/2 rounded" />
+                  </div>
+                  <div className="flex md:justify-end">
+                    <Skeleton className="h-6 w-24 rounded-lg" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (mode === "curriculum") {
+    return (
+      <div className="flex flex-col gap-4 min-w-0" aria-busy="true" aria-label={label} role="status">
+        <div className="flex items-center justify-between flex-wrap gap-3">
+          <Skeleton className="h-8 w-52 rounded-xl" />
+          <Skeleton className="h-4 w-24 rounded" />
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          {Array.from({ length: 6 }, (_, i) => (
+            <div key={i} className="rounded-3xl liquid-glass p-5 sm:p-6 space-y-5">
+              <div className="flex items-center justify-between">
+                <Skeleton className="h-8 w-16 rounded-xl" />
+                <Skeleton className="size-5 rounded-md" />
+              </div>
+              <Skeleton className="h-6 w-3/4 rounded-lg" />
+              <div className="space-y-2">
+                <div className="flex justify-between">
+                  <Skeleton className="h-3.5 w-16 rounded" />
+                  <Skeleton className="h-3.5 w-20 rounded" />
+                </div>
+                <Skeleton className="h-2 w-full rounded-full" />
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (mode === "courses") {
+    return (
+      <div className="flex flex-col gap-4 min-w-0" aria-busy="true" aria-label={label} role="status">
+        <Skeleton className="h-4 w-28 rounded" />
+        <div className="flex items-center justify-between flex-wrap gap-3">
+          <div className="space-y-1.5">
+            <Skeleton className="h-8 w-56 rounded-xl" />
+            <Skeleton className="h-4 w-40 rounded" />
+          </div>
+          <div className="flex gap-3 w-full sm:w-auto">
+            <Skeleton className="h-10 w-full sm:w-72 rounded-xl" />
+            <Skeleton className="h-10 w-32 rounded-xl" />
+          </div>
+        </div>
+        <div className="rounded-3xl liquid-glass overflow-hidden">
+          <div className="bg-muted/60 px-6 py-3.5 flex justify-between gap-4">
+            <Skeleton className="h-4 w-32 rounded" />
+            <Skeleton className="h-4 w-24 rounded" />
+            <Skeleton className="h-4 w-20 rounded" />
+          </div>
+          <div className="divide-y divide-divider px-6">
+            {Array.from({ length: 6 }, (_, i) => (
+              <div key={i} className="flex items-center justify-between gap-4 py-4">
+                <div className="space-y-1.5 flex-1">
+                  <Skeleton className="h-3.5 w-24 rounded" />
+                  <Skeleton className="h-5 w-2/3 rounded" />
+                </div>
+                <Skeleton className="h-4 w-24 rounded" />
+                <Skeleton className="h-4 w-12 rounded" />
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="grid gap-5" aria-busy="true" aria-label={label} role="status" data-plain>
-      <Skeleton className="h-9 w-1/3 rounded-xl bg-card" />
-      <div className={cn("grid gap-4", !rows && "md:grid-cols-2")}>
-        {Array.from({ length: rows ? 5 : 4 }, (_, i) => (
-          <Card key={i} className="rounded-2xl ring-0">
-            <CardContent className="flex items-center gap-5">
-              <Skeleton className={cn("size-14 rounded-xl", !rows && "size-24")} />
-              <div className="flex-1 space-y-3">
+    <div className="flex flex-col gap-4 min-w-0" aria-busy="true" aria-label={label} role="status">
+      <Skeleton className="h-8 w-44 rounded-xl" />
+      <div className="grid gap-4 lg:grid-cols-2">
+        {Array.from({ length: 4 }, (_, i) => (
+          <Card key={i} className="rounded-3xl py-0 ring-0 overflow-hidden">
+            <div className="flex items-center gap-5 bg-tone-2 p-5 sm:p-7">
+              <Skeleton className="size-24 sm:size-28 rounded-2xl shrink-0" />
+              <div className="flex-1 space-y-2.5">
+                <Skeleton className="h-6 w-28 rounded-full" />
+                <Skeleton className="h-6 w-3/4 rounded-lg" />
                 <Skeleton className="h-4 w-1/2 rounded" />
-                <Skeleton className="h-3 w-3/4 rounded" />
+              </div>
+            </div>
+            <CardContent className="p-5 sm:p-7 grid grid-cols-2 gap-5">
+              <div className="space-y-1.5">
+                <Skeleton className="h-3 w-20 rounded" />
+                <Skeleton className="h-4 w-28 rounded" />
+              </div>
+              <div className="space-y-1.5">
+                <Skeleton className="h-3 w-20 rounded" />
+                <Skeleton className="h-4 w-24 rounded" />
+              </div>
+              <div className="col-span-2 border-t border-divider pt-4 space-y-1.5">
+                <Skeleton className="h-3 w-24 rounded" />
+                <Skeleton className="h-4 w-52 rounded" />
               </div>
             </CardContent>
           </Card>
