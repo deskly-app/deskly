@@ -1,184 +1,66 @@
-import { useState, useMemo } from "react";
-import { createPortal } from "react-dom";
+import { useMemo, useState } from "react";
+import { Dialog } from "@base-ui/react/dialog";
+import { isValid, parse } from "date-fns";
+import { ChevronRight, Receipt as ReceiptIcon, X } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
-import { getPaymentReceipts, Receipt } from "@/lib/features";
+import { getPaymentReceipts, type Receipt } from "@/lib/features";
 import { ErrorDisplay } from "@/components/error-display";
 import { useOnlineStatus } from "@/hooks/use-online-status";
 import { OfflineDisplay } from "@/components/offline-display";
 import { isNetworkError } from "@/lib/utils";
 import { useOfflineData } from "@/hooks/use-offline-data";
-import { motion, AnimatePresence } from "framer-motion";
-import { Separator } from "@/components/ui/separator";
-import {
-  FileText,
-  CreditCard,
-  User,
-  Receipt as ReceiptIcon,
-  X,
-  ChevronRight,
-  Calendar,
-  Hash,
-  MapPin,
-  Building,
-} from "lucide-react";
+import { AcademicListSkeleton, RecordFilter } from "@/components/AcademicRecords";
+import { DirectorySearch, Field } from "@/components/StudentDirectory";
+import { Button } from "@/components/ui/button";
 
-// ─── Currency Formatter Helper ────────────────────────────────────────────────
-function formatINR(amount: number): string {
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-    maximumFractionDigits: 0
-  }).format(amount);
+const currency = new Intl.NumberFormat("en-IN", {
+  style: "currency", currency: "INR", minimumFractionDigits: 2, maximumFractionDigits: 2,
+});
+
+function paymentDate(value: string) {
+  for (const pattern of ["d-MMM-yyyy", "d-MM-yyyy", "d/MM/yyyy", "yyyy-MM-dd"]) {
+    const date = parse(value.trim(), pattern, new Date(0));
+    if (isValid(date)) return date;
+  }
+  return null;
 }
 
-// ─── Date Parser Helper ───────────────────────────────────────────────────────
-function parseReceiptDate(dateStr: string): Date {
-  const parts = dateStr.trim().split("-");
-  if (parts.length !== 3) return new Date();
-  
-  const day = parseInt(parts[0], 10);
-  const monthStr = parts[1].toUpperCase();
-  const year = parseInt(parts[2], 10);
-
-  const months: Record<string, number> = {
-    JAN: 0, FEB: 1, MAR: 2, APR: 3, MAY: 4, JUN: 5,
-    JUL: 6, AUG: 7, SEP: 8, OCT: 9, NOV: 10, DEC: 11
-  };
-  
-  const month = months[monthStr] ?? 0;
-  return new Date(year, month, day);
-}
-
-// ─── Loader Skeleton Layout ───────────────────────────────────────────────────
-function Sk({ className = "" }: { className?: string }) {
-  return <div className={`animate-pulse rounded bg-muted/50 ${className}`} />;
-}
-
-function PaymentReceiptsSkeleton() {
+function ReceiptRow({ item }: { item: Receipt }) {
   return (
-    <div role="status" aria-label="Loading page" aria-busy="true" className="desk-loading w-full space-y-6">
-      <div className="flex items-center gap-2 pb-3 border-b border-border">
-        <Sk className="h-6 w-6 rounded" />
-        <Sk className="h-6 w-40" />
-      </div>
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
-        <div className="lg:col-span-2 space-y-4">
-          <Sk className="h-5 w-36" />
-          {[...Array(5)].map((_, i) => (
-            <Sk key={i} className="h-16 w-full rounded-lg" />
-          ))}
-        </div>
-        <div className="space-y-6">
-          <Sk className="h-28 w-full rounded-lg" />
-          <Sk className="h-36 w-full rounded-lg" />
-        </div>
-      </div>
-    </div>
+    <Dialog.Root>
+      <Dialog.Trigger className="grid w-full grid-cols-[minmax(0,1fr)_minmax(0,auto)_auto] items-center gap-x-3 gap-y-1 px-4 py-4 text-left text-sm wrap-anywhere hover:bg-muted/60 sm:grid-cols-[2fr_1fr_1fr_auto] sm:px-6 sm:py-5">
+        <span className="flex min-w-0 items-center gap-3 font-semibold text-(--record-ink)">
+          <ReceiptIcon className="hidden size-5 shrink-0 sm:block" />#{item.receiptNumber}
+        </span>
+        <span className="text-xs text-(--record-sub) max-sm:row-start-2 sm:text-sm">{item.date || "—"}</span>
+        <strong className="text-right tabular-nums max-sm:row-span-2 max-sm:row-start-1 max-sm:col-start-2">{currency.format(item.amount)}</strong>
+        <ChevronRight className="size-4 text-(--record-sub) max-sm:row-span-2 max-sm:row-start-1 max-sm:col-start-3" />
+      </Dialog.Trigger>
+      <Dialog.Portal>
+        <Dialog.Backdrop className="fixed inset-0 z-50 bg-foreground/25 backdrop-blur-sm" />
+        <Dialog.Viewport className="fixed inset-0 z-50 grid place-items-center overflow-auto p-4">
+          <Dialog.Popup className="records relative w-full max-w-md overflow-hidden rounded-3xl bg-card text-card-foreground shadow-xl outline-none">
+            <div className="bg-(--tone-2) p-6">
+              <Dialog.Close aria-label="Close receipt" className="absolute top-4 right-4 rounded-full bg-card p-2 hover:bg-muted"><X className="size-4" /></Dialog.Close>
+              <Dialog.Title className="pr-9 text-lg font-bold">Receipt details</Dialog.Title>
+              <Dialog.Description className="mt-5 text-sm">Amount paid</Dialog.Description>
+              <p className="mt-1 text-3xl font-bold wrap-anywhere tabular-nums">{currency.format(item.amount)}</p>
+            </div>
+            <dl className="grid grid-cols-2 gap-5 border-t border-dashed p-6">
+              <Field label="Receipt number" value={item.receiptNumber} copy className="col-span-full" />
+              <Field label="Receipt ID" value={item.receiptId} copy className="col-span-full" />
+              <Field label="Payment date" value={item.date} />
+              <Field label="Campus code" value={item.campusCode} />
+              <Field label="Registration ID" value={item.regNo} />
+              <Field label="Application number" value={item.applNo} />
+            </dl>
+          </Dialog.Popup>
+        </Dialog.Viewport>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }
 
-// ─── Receipt Modal Dialog (Desktop Optimized) ───────────────────────────────────
-function ReceiptDialog({
-  item,
-  open,
-  onOpenChange,
-}: {
-  item: Receipt | null;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}) {
-  if (!item) return null;
-
-  const details = [
-    { icon: Hash,        label: "Receipt ID",       value: item.receiptId || "—" },
-    { icon: FileText,    label: "Receipt Number",   value: item.receiptNumber },
-    { icon: Calendar,    label: "Payment Date",     value: item.date },
-    { icon: MapPin,      label: "Campus Code",      value: item.campusCode },
-    { icon: Building,    label: "Application No.",  value: item.applNo || "—" },
-    { icon: User,        label: "Registration ID",  value: item.regNo || "—" },
-  ];
-
-  return createPortal(
-    <AnimatePresence>
-      {open && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-          {/* Backdrop Overlay */}
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={() => onOpenChange(false)}
-            className="absolute inset-0 bg-background/60 backdrop-blur-sm cursor-pointer"
-          />
-
-          {/* Modal Body */}
-          <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: 10 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 10 }}
-            transition={{ duration: 0.15, ease: "easeOut" }}
-            className="relative w-full max-w-lg overflow-y-auto no-scrollbar rounded-xl bg-card border border-border shadow-2xl p-6 flex flex-col gap-6"
-          >
-            {/* Header */}
-            <div className="flex items-center justify-between border-b border-border pb-3">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-lg bg-muted/20 border border-border flex items-center justify-center text-muted-foreground shrink-0">
-                  <FileText className="w-5 h-5" />
-                </div>
-                <div className="space-y-0.5">
-                  <span className="text-xs font-bold text-primary uppercase tracking-widest leading-none block">
-                    Receipt Details
-                  </span>
-                  <h2 className="text-base font-bold text-foreground leading-none tracking-tight">
-                    Receipt #{item.receiptNumber}
-                  </h2>
-                </div>
-              </div>
-              <button
-                onClick={() => onOpenChange(false)}
-                className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted/10 transition-colors cursor-pointer border-none bg-transparent"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* Amount Paid block */}
-            <div className="space-y-1.5">
-              <p className="text-xs font-bold text-muted-foreground uppercase tracking-widest leading-none">
-                Amount Paid
-              </p>
-              <p className="text-3xl font-black text-foreground leading-none tabular-nums">
-                {formatINR(item.amount)}
-              </p>
-            </div>
-
-            {/* Detailed Info */}
-            <div className="space-y-3">
-              <p className="text-xs font-bold text-muted-foreground uppercase tracking-widest leading-none">
-                Receipt Info
-              </p>
-              <div className="divide-y divide-border/10 border-y border-border">
-                {details.map(({ icon: Icon, label, value }) => (
-                  <div key={label} className="flex items-center justify-between gap-4 py-3">
-                    <div className="flex items-center gap-2.5 shrink-0">
-                      <Icon className="w-4 h-4 text-muted-foreground shrink-0" />
-                      <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide leading-none">{label}</span>
-                    </div>
-                    <span className="text-sm font-bold text-foreground text-right truncate max-w-[60%]">{value || "—"}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-          </motion.div>
-        </div>
-      )}
-    </AnimatePresence>,
-    document.body
-  );
-}
-
-// ─── Main Component ───────────────────────────────────────────────────────────
 export default function PaymentReceiptsPage() {
   const { loading: authLoading } = useAuth();
   const isOnline = useOnlineStatus();
@@ -187,41 +69,21 @@ export default function PaymentReceiptsPage() {
     fetcher: getPaymentReceipts,
     transform: (data) => data.filter((r) => r.receiptNumber.trim().toUpperCase() !== "RECEIPT NUMBER"),
   });
-  const receipts = rawData || [];
-
-  const [selectedReceipt, setSelectedReceipt] = useState<Receipt | null>(null);
-
-  const filteredReceipts = useMemo(() => receipts, [receipts]);
-
-  const stats = useMemo(() => {
-    if (filteredReceipts.length === 0) {
-      return { totalPaid: 0, count: 0, latestDate: "N/A" };
-    }
-
-    const count = filteredReceipts.length;
-    const totalPaid = filteredReceipts.reduce((sum, r) => sum + r.amount, 0);
-    
-    const latestReceipt = filteredReceipts.reduce((latest, current) => {
-      const latestDate = parseReceiptDate(latest.date);
-      const currentDate = parseReceiptDate(current.date);
-      return currentDate > latestDate ? current : latest;
-    }, filteredReceipts[0]);
-
-    return {
-      totalPaid,
-      count,
-      latestDate: latestReceipt?.date || "N/A"
-    };
-  }, [filteredReceipts]);
-
-  const studentMeta = useMemo(() => {
-    if (receipts.length === 0) return null;
-    return {
-      regNo: receipts[0].regNo || "N/A",
-      applNo: receipts[0].applNo || "N/A",
-      campusCode: receipts[0].campusCode || "N/A"
-    };
-  }, [receipts]);
+  const [query, setQuery] = useState("");
+  const [year, setYear] = useState("ALL");
+  const receipts = useMemo(() => (rawData ?? [])
+    .map(item => ({ item, date: paymentDate(item.date) }))
+    .sort((a, b) => (b.date?.getTime() ?? -Infinity) - (a.date?.getTime() ?? -Infinity)), [rawData]);
+  const years = [...new Set(receipts.flatMap(({ date }) => date ? [String(date.getFullYear())] : []))];
+  const activeYear = years.includes(year) ? year : "ALL";
+  const search = query.trim().toLowerCase();
+  const filtered = receipts.filter(({ item, date }) =>
+    (activeYear === "ALL" || String(date?.getFullYear()) === activeYear) &&
+    [item.receiptNumber, item.receiptId, item.date, item.amount, currency.format(item.amount)]
+      .join(" ").toLowerCase().includes(search));
+  const total = receipts.reduce((sum, { item }) => sum + item.amount, 0);
+  const latest = receipts[0];
+  const student = rawData?.[0];
 
   const showOffline = !rawData && !loading && (isOnline === false || isNetworkError(error, isOnline));
 
@@ -230,7 +92,7 @@ export default function PaymentReceiptsPage() {
   }
 
   if (authLoading || (loading && !rawData)) {
-    return <PaymentReceiptsSkeleton />;
+    return <AcademicListSkeleton page="payments" />;
   }
 
   if (error && !rawData) {
@@ -242,141 +104,57 @@ export default function PaymentReceiptsPage() {
   }
 
   return (
-    <div className="desk-page">
-
-      {/* Error banner */}
-      {error && !isNetworkError(error, isOnline) && (
-        <div className="relative z-10 flex items-center justify-between gap-4 px-4 py-3 bg-destructive/10 border border-destructive/20 text-danger-text rounded-lg">
-          <p className="text-xs font-semibold truncate">Sync failed — {error}</p>
-          <button onClick={load} className="text-xs font-bold uppercase tracking-wider shrink-0 border-0 bg-transparent text-danger-text cursor-pointer">
-            Retry
-          </button>
-        </div>
-      )}
-      
-      {/* ── Header ──────────────────────────────────────────────────────────── */}
-      <header className="relative z-10 flex items-center gap-2 pb-3 border-b border-border">
-        <CreditCard className="w-6 h-6 text-primary shrink-0" />
-        <h1 className="text-xl font-bold tracking-tight text-foreground leading-none">Receipts</h1>
-      </header>
-
-      {/* ── Desktop Two-Column Layout ─────────────────────────────────────────── */}
-      <div className="desk-receipts relative z-10 grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
-        
-        {/* Left Column (Span 2): Receipts Records */}
-        <section className="desk-sheet lg:col-span-2 space-y-4">
-          <div className="flex items-center gap-2 pb-2 border-b border-border">
-            <ReceiptIcon className="w-4 h-4 text-primary shrink-0" />
-            <h2 className="text-xs font-bold text-primary uppercase tracking-widest leading-none">Receipt Records</h2>
-          </div>
-
-          {filteredReceipts.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-20 gap-3 text-center bg-card/10 border border-border rounded-xl">
-              <FileText className="w-8 h-8 text-muted-foreground" />
-              <p className="text-sm font-semibold text-foreground leading-none">No receipts found</p>
-              <p className="text-xs text-muted-foreground">No payment records are available.</p>
-            </div>
-          ) : (
-            <div className="flex flex-col divide-y divide-border/10">
-              {filteredReceipts.map((receipt) => (
-                <div
-                  key={receipt.receiptNumber}
-                  role="button" tabIndex={0} onKeyDown={event => { if (event.key === "Enter") setSelectedReceipt(receipt); }}
-                  onClick={() => setSelectedReceipt(receipt)}
-                  className="py-4 px-3 rounded-md transition-colors duration-150 hover:bg-muted/10 flex items-center justify-between gap-4 cursor-pointer"
-                >
-                  <div className="flex items-center gap-3 min-w-0 flex-1">
-                    <div className="w-10 h-10 rounded-lg bg-muted/20 border border-border flex items-center justify-center text-muted-foreground shrink-0">
-                      <FileText className="w-5 h-5" />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <h3 className="text-sm font-extrabold text-foreground leading-none truncate">
-                        Receipt #{receipt.receiptNumber}
-                      </h3>
-                      <p className="text-xs text-muted-foreground font-semibold mt-1.5 leading-none">
-                        {receipt.date}
-                      </p>
-                    </div>
-                  </div>
-                  
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span className="text-sm font-black text-foreground tabular-nums">
-                      {formatINR(receipt.amount)}
-                    </span>
-                    <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0" />
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-
-        {/* Right Column (Span 1): Stats & Meta */}
-        <div className="desk-receipt-info space-y-6">
-          
-          {/* Registration Info */}
-          {studentMeta && (
-            <div className="bg-card/30 border border-border p-5 rounded-xl space-y-4">
-              <div className="flex items-center gap-2 pb-2 border-b border-border">
-                <User className="w-4 h-4 text-primary shrink-0" />
-                <h2 className="text-xs font-bold text-primary uppercase tracking-widest leading-none">Registration Info</h2>
-              </div>
-              
-              <div className="space-y-3.5 pt-1">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs text-muted-foreground uppercase tracking-wider leading-none">Reg. No.</span>
-                  <span className="text-xs font-bold text-foreground leading-none">{studentMeta.regNo}</span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-xs text-muted-foreground uppercase tracking-wider leading-none">Appl. No.</span>
-                  <span className="text-xs font-bold text-foreground leading-none">{studentMeta.applNo}</span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-xs text-muted-foreground uppercase tracking-wider leading-none">Campus</span>
-                  <span className="text-xs font-bold text-foreground leading-none">{studentMeta.campusCode}</span>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Overview Stats */}
-          <div className="bg-card/30 border border-border p-5 rounded-xl space-y-5">
-            <div className="flex items-center gap-2 pb-2 border-b border-border">
-              <ReceiptIcon className="w-4 h-4 text-primary shrink-0" />
-              <h2 className="text-xs font-bold text-primary uppercase tracking-widest leading-none">Overview</h2>
-            </div>
-            
-            <div className="grid grid-cols-2 gap-4 py-2 text-center">
-              <div>
-                <span className="text-xs text-muted-foreground uppercase tracking-widest block leading-none mb-2">Receipts</span>
-                <span className="text-xl font-black text-foreground leading-none">{stats.count}</span>
-              </div>
-              <div className="border-l border-border pl-4">
-                <span className="text-xs text-muted-foreground uppercase tracking-widest block leading-none mb-2">Latest Date</span>
-                <span className="text-xs font-black text-foreground leading-none block pt-1 truncate">{stats.latestDate}</span>
-              </div>
-            </div>
-
-            <Separator className="bg-border/10" />
-
-            <div className="text-center pt-2">
-              <span className="text-xs text-muted-foreground uppercase tracking-widest block leading-none mb-2">Total Amount Paid</span>
-              <span className="text-2xl font-black text-foreground leading-none tracking-tight block">
-                {formatINR(stats.totalPaid)}
-              </span>
-            </div>
-          </div>
-
-        </div>
-
+    <div className="desk-page records">
+      <div className="record-toolbar">
+        <h1>Payments</h1>
+        <DirectorySearch label="Search receipt, date or amount" value={query} onChange={setQuery} />
       </div>
-
-      {/* Receipt Details Modal */}
-      <ReceiptDialog
-        open={!!selectedReceipt}
-        onOpenChange={(open) => !open && setSelectedReceipt(null)}
-        item={selectedReceipt}
-      />
+      {error && !isNetworkError(error, isOnline) && (
+        <div role="alert" className="record-note">Showing saved receipts. {error} <button onClick={load}>Retry</button></div>
+      )}
+      {student ? (
+        <div className="grid min-w-0 items-start gap-(--gap) lg:grid-cols-[minmax(16rem,28%)_minmax(0,1fr)]">
+          <aside className="overflow-hidden rounded-3xl bg-card text-card-foreground">
+            <div className="bg-(--tone-2) p-5 sm:p-6">
+              <h2 className="text-sm font-semibold">Total paid · All receipts</h2>
+              <p className="my-2 text-3xl font-bold tracking-tight wrap-anywhere tabular-nums">{currency.format(total)}</p>
+              <p className="text-xs text-(--record-sub)">{receipts.length} {receipts.length === 1 ? "receipt" : "receipts"} · Latest payment {latest?.date ? latest.item.date : "—"}</p>
+            </div>
+            <dl className="grid grid-cols-2 gap-5 p-5 sm:grid-cols-3 sm:p-6 lg:grid-cols-1">
+              <Field label="Registration ID" value={student.regNo} />
+              <Field label="Application number" value={student.applNo} />
+              <Field label="Campus code" value={student.campusCode} />
+            </dl>
+          </aside>
+          <section className="min-w-0 overflow-hidden rounded-3xl bg-card text-card-foreground">
+            <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:px-6">
+              <h2 className="font-bold">Receipt history <span role="status" className="ml-1 text-sm font-medium text-(--record-sub)">{filtered.length}</span></h2>
+              {!!years.length && (
+                <div className="*:h-10 *:gap-3 *:rounded-xl *:bg-card">
+                  <RecordFilter label="All years" options={years} value={activeYear} onChange={setYear} />
+                </div>
+              )}
+            </div>
+            {filtered.length ? (
+              <>
+                <div className="hidden grid-cols-[2fr_1fr_1fr_auto] gap-3 bg-muted/60 px-6 py-3 text-xs font-semibold text-(--record-sub) sm:grid">
+                  <span>Receipt number</span><span>Payment date</span><span className="text-right">Amount paid</span><span className="w-4" />
+                </div>
+                <ul className="divide-y">
+                  {filtered.map(({ item }, i) => (
+                    <li key={item.receiptId || item.receiptNumber + i}><ReceiptRow item={item} /></li>
+                  ))}
+                </ul>
+              </>
+            ) : (
+              <div className="border-t p-6 text-center text-sm">
+                No receipts match these filters.
+                <Button variant="link" onClick={() => { setYear("ALL"); setQuery(""); }}>Clear filters</Button>
+              </div>
+            )}
+          </section>
+        </div>
+      ) : <p className="record-note">No payment receipts are available.</p>}
     </div>
   );
 }
