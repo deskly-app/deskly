@@ -8,8 +8,6 @@ import { getStudentOdDetails, StudentOdDetails } from "@/lib/od";
 import {
   BookOpen,
   Clock,
-  MessageSquare,
-  MessageCircle,
   GraduationCap,
   TrendingUp,
   Eye,
@@ -811,57 +809,84 @@ export default function MobileDashboardHome() {
       )}
 
       {/* ── Feedback Status ──────────────────────────────────────────────────── */}
-      {feedbackData && feedbackData.length > 0 && (
-        <section className="relative z-10 space-y-4">
-          <div className="flex items-center justify-between text-foreground">
-            <div className="space-y-1">
-              <h2 className="text-lg font-extrabold tracking-tight leading-none">Feedback</h2>
-              <div className="w-6 h-0.5 bg-foreground rounded" />
-            </div>
-          </div>
+      {feedbackData && feedbackData.length > 0 && (() => {
+        const totalPeriods = feedbackData.length * 2;
+        const givenPeriods = feedbackData.reduce((acc, item) => {
+          return (
+            acc +
+            (parseFeedbackText(item.midSemester).isGiven ? 1 : 0) +
+            (parseFeedbackText(item.teeSemester).isGiven ? 1 : 0)
+          );
+        }, 0);
+        const pct = totalPeriods > 0 ? (givenPeriods / totalPeriods) * 100 : 0;
 
-          <div className="flex flex-col gap-3">
-            {feedbackData.map((item, idx) => {
-              const isCurriculum = item.type.toLowerCase().includes("curriculum");
-              const label = isCurriculum ? "Content Feedback" : "General Feedback";
-              const mid = parseFeedbackText(item.midSemester);
-              const tee = parseFeedbackText(item.teeSemester);
-              const Icon = isCurriculum ? MessageSquare : MessageCircle;
-              const iconColor = "text-primary";
+        return (
+          <section className="relative z-10">
+            <div className="bg-gradient-to-br from-card/90 to-card/45 border border-border/15 p-6 rounded-[30px] shadow-sm space-y-5">
+              {/* Top Header + Progress */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-xs font-bold tracking-wider text-muted-foreground/50 uppercase leading-none">
+                    Feedback
+                  </span>
+                  <span className="text-xs font-semibold text-muted-foreground/60 tabular-nums leading-none">
+                    {givenPeriods} / {totalPeriods} submitted
+                  </span>
+                </div>
+                <div className="h-1.5 w-full bg-muted/20 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-primary rounded-full transition-all duration-500"
+                    style={{ width: `${pct}%` }}
+                  />
+                </div>
+              </div>
 
-              return (
-                <div
-                  key={idx}
-                  className="bg-gradient-to-br from-card/90 to-card/45 border border-border/15 p-4 rounded-xl flex items-center justify-between shadow-sm"
-                >
-                  <div className="flex items-center min-w-0">
-                    <div className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 mr-4 ${iconColor}`}>
-                      <Icon className="w-5 h-5" />
-                    </div>
-                    <div className="min-w-0 space-y-1">
-                      <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground/45 leading-none truncate">
-                        {item.type}
-                      </p>
-                      <h3 className="text-[13.5px] font-bold text-foreground leading-none">{label}</h3>
-                      <div className="flex items-center gap-2 text-xs text-muted-foreground font-semibold leading-none pt-0.5">
-                        <span>Mid:</span>
-                        <span className={mid.isGiven ? "text-primary" : "text-destructive font-extrabold"}>
-                          {mid.isGiven ? "Given" : "Pending"}
-                        </span>
-                        <span className="text-muted-foreground/15">|</span>
-                        <span>TEE:</span>
-                        <span className={tee.isGiven ? "text-primary" : "text-destructive font-extrabold"}>
-                          {tee.isGiven ? "Given" : "Pending"}
-                        </span>
+              {/* Clean Borderless Rows */}
+              <div className="divide-y divide-border/10">
+                {feedbackData.map((item, idx) => {
+                  const isCurriculum = item.type.toLowerCase().includes("curriculum");
+                  const label = isCurriculum ? "Curriculum Feedback" : "Course Feedback";
+                  const mid = parseFeedbackText(item.midSemester);
+                  const tee = parseFeedbackText(item.teeSemester);
+
+                  return (
+                    <div
+                      key={idx}
+                      className="py-4 first:pt-0 last:pb-0 space-y-2.5"
+                    >
+                      <h3 className="text-sm font-bold text-foreground tracking-tight leading-none">
+                        {label}
+                      </h3>
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between gap-4 text-xs">
+                          <span className="text-muted-foreground/65 font-medium">Mid-Semester</span>
+                          <span
+                            className={`font-semibold ${
+                              mid.isGiven ? "text-primary" : "text-destructive"
+                            }`}
+                          >
+                            {mid.isGiven ? "Submitted" : "Pending"}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-4 text-xs">
+                          <span className="text-muted-foreground/65 font-medium">End-Semester (TEE)</span>
+                          <span
+                            className={`font-semibold ${
+                              tee.isGiven ? "text-primary" : "text-destructive"
+                            }`}
+                          >
+                            {tee.isGiven ? "Submitted" : "Pending"}
+                          </span>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-      )}
+                  );
+                })}
+              </div>
+            </div>
+          </section>
+        );
+      })()}
     </div>
   );
 }

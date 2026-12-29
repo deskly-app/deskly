@@ -1,22 +1,29 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { invoke } from "@tauri-apps/api/core";
-import { useOfflineData } from "@/hooks/use-offline-data";
 
 import { ErrorDisplay } from "@/components/error-display";
-import { AcademicListSkeleton } from "@/components/AcademicRecords";
-import SingleExamExportModal from "@/components/single-exam-export-modal";
-import { generateExamGroupIcs } from "@/lib/calendar-export-utils";
+import { useOnlineStatus } from "@/hooks/use-online-status";
+import { OfflineDisplay } from "@/components/offline-display";
+import { isNetworkError } from "@/lib/utils";
+import { useOfflineData } from "@/hooks/use-offline-data";
+import { Separator } from "@/components/ui/separator";
 import {
   Clock,
-  CalendarDays,
   MapPin,
-  AlertCircle,
+  FileText,
   CalendarRange,
+  ChevronRight,
+  Hash,
+  LayoutGrid,
+  Award,
+  X,
 } from "lucide-react";
+import { generateExamGroupIcs } from "@/lib/calendar-export-utils";
+import examsImg from "@/assets/exams.webp";
+import { Drawer, DrawerContent } from "@/components/ui/drawer";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
-
 interface ExamScheduleEntry {
   examType: string;
   serialNo: number;
@@ -43,18 +50,18 @@ interface ExamScheduleResponse {
   success: boolean;
   data?: ExamScheduleGroup[];
   error?: string;
+  [key: string]: unknown;
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
-
 function parseDateStr(str: string): Date | null {
   if (!str) return null;
   const cleanStr = str.trim();
   if (!cleanStr || cleanStr === "-" || cleanStr.toLowerCase() === "tba") return null;
-
+  
   const parts = cleanStr.split(/[-/]/);
   if (parts.length < 3) return null;
-
+  
   const day = parseInt(parts[0], 10);
   const monthPart = parts[1].trim();
   const year = parseInt(parts[2], 10);
@@ -62,18 +69,19 @@ function parseDateStr(str: string): Date | null {
 
   const months: Record<string, number> = {
     jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5,
-    jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11,
+    jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11
   };
-
+  
   let month = 0;
   if (isNaN(Number(monthPart))) {
-    month = months[monthPart.toLowerCase().substring(0, 3)] ?? -1;
+    const monthStr = monthPart.toLowerCase();
+    month = months[monthStr.substring(0, 3)] ?? -1;
     if (month === -1) return null;
   } else {
-    month = parseInt(monthPart, 10) - 1;
+    month = parseInt(monthPart, 10) - 1; // 1-indexed to 0-indexed
     if (isNaN(month) || month < 0 || month > 11) return null;
   }
-
+  
   return new Date(year, month, day);
 }
 
@@ -81,25 +89,6 @@ function getCalendarDayDifference(d1: Date, d2: Date): number {
   const utc1 = Date.UTC(d1.getFullYear(), d1.getMonth(), d1.getDate());
   const utc2 = Date.UTC(d2.getFullYear(), d2.getMonth(), d2.getDate());
   return Math.round((utc2 - utc1) / (1000 * 60 * 60 * 24));
-}
-
-function parseExamTime(examDate: Date, examTimeStr: string): Date {
-  const d = new Date(examDate.getTime());
-  const timeParts = examTimeStr.split("-");
-  if (timeParts.length === 0) return d;
-
-  const startPart = timeParts[0].trim();
-  const match = startPart.match(/(\d{1,2}):(\d{2})\s*(AM|PM)?/i);
-  if (match) {
-    let hr = parseInt(match[1], 10);
-    const min = parseInt(match[2], 10);
-    const ampm = match[3]?.toUpperCase();
-
-    if (ampm === "PM" && hr !== 12) hr += 12;
-    if (ampm === "AM" && hr === 12) hr = 0;
-    d.setHours(hr, min, 0, 0);
-  }
-  return d;
 }
 
 function formatExamTypeLabel(type: string): string {
@@ -110,362 +99,458 @@ function formatExamTypeLabel(type: string): string {
   return type;
 }
 
-function display(value?: string | number) {
-  const text = String(value ?? "").trim();
-  return text && text !== "-" ? text : "TBA";
+// ─── Skeleton ─────────────────────────────────────────────────────────────────
+function Sk({ className = "" }: { className?: string }) {
+  return <div className={`animate-pulse rounded-md bg-muted/65 ${className}`} />;
 }
 
-function seat(exam: ExamScheduleEntry) {
-  const location = display(exam.seatLocation);
-  return `Seat ${display(exam.seatNo)}${location === "TBA" ? "" : ` · ${location}`}`;
-}
-
-function ExamRow({ exam, next }: { exam: ExamScheduleEntry; next?: ExamScheduleEntry }) {
-  const date = parseDateStr(exam.examDate);
-  const following = next && parseDateStr(next.examDate);
-  const gap = date && following ? getCalendarDayDifference(date, following) - 1 : 0;
+function ExamSkeleton() {
   return (
-    <li className="border-t border-divider first:border-t-0">
-      <div className="grid grid-cols-[1fr_2.5rem] sm:grid-cols-[5rem_minmax(0,1fr)_2.5rem] xl:grid-cols-[5.5rem_minmax(0,1.6fr)_minmax(0,1fr)_2.5rem] items-center gap-3 sm:gap-5 p-4 sm:p-5 break-words">
-        <div className="flex sm:grid items-baseline sm:text-center gap-2 sm:gap-0.5 text-xs text-record-sub">
-          {date ? (
-            <>
-              <strong className="leading-none text-card-foreground text-2xl sm:text-3xl font-bold tabular-nums">
-                {date.getDate()}
-              </strong>
-              <span>{date.toLocaleString("en-US", { month: "short", year: "numeric" })}</span>
-              <span>{date.toLocaleString("en-US", { weekday: "short" })}</span>
-            </>
-          ) : (
-            display(exam.examDate)
-          )}
+    <div className="w-full space-y-6 px-2 py-4 animate-pulse font-saira">
+      <div className="flex justify-between items-start gap-4">
+        <div className="space-y-1">
+          <Sk className="h-7 w-32" />
+          <Sk className="h-3.5 w-48" />
         </div>
-        <div className="col-span-2 sm:col-span-1 sm:border-l sm:border-divider sm:pl-5 min-w-0">
-          <span className="text-xs font-semibold text-record-ink">
-            {[exam.courseCode, exam.slot, exam.courseType].filter(Boolean).join(" · ")}
-          </span>
-          <h3 className="my-1 text-base font-bold">{exam.courseTitle}</h3>
-          <p className="flex items-center gap-2 text-sm text-record-sub">
-            <Clock className="size-4 shrink-0" />
-            {display(exam.examTime)}
-            {exam.examSession && exam.examSession !== "-" && " · " + exam.examSession}
-          </p>
-        </div>
-        <div className="col-span-2 sm:col-span-1 sm:col-start-2 xl:col-start-auto sm:pl-5 xl:pl-0 text-sm">
-          <p className="flex items-center gap-1.5 font-bold">
-            <MapPin className="size-4 shrink-0" />
-            {display(exam.venue)}
-          </p>
-          <p className="my-1">{seat(exam)}</p>
-          <p className="text-xs text-record-sub">
-            Report at <b>{display(exam.reportingTime)}</b>
-          </p>
-        </div>
-        <div className="col-start-2 row-start-1 sm:col-start-3 xl:col-start-4 [&_button]:grid [&_button]:place-items-center [&_button]:p-2.5 [&_button]:rounded-full [&_button]:bg-muted [&_button]:text-record-ink [&_button:hover]:bg-tone-2">
-          {date && <SingleExamExportModal entry={exam} />}
+        <Sk className="h-8 w-20 rounded-md" />
+      </div>
+      <div className="flex gap-3 overflow-x-auto no-scrollbar pb-1">
+        <Sk className="h-14 w-28 rounded-lg shrink-0" />
+        <Sk className="h-14 w-28 rounded-lg shrink-0" />
+        <Sk className="h-14 w-28 rounded-lg shrink-0" />
+      </div>
+      <div className="space-y-3">
+        <Sk className="h-5 w-40" />
+        <div className="bg-muted/10 border border-border/10 rounded-lg divide-y divide-border/10">
+          {[...Array(4)].map((_, i) => (
+            <div key={i} className="p-4 flex items-center justify-between gap-4">
+              <div className="flex items-center gap-3 flex-1">
+                <Sk className="w-11 h-11 rounded-md shrink-0" />
+                <div className="space-y-2 flex-1">
+                  <Sk className="h-4 w-24" />
+                  <Sk className="h-4 w-40" />
+                  <Sk className="h-3.5 w-32" />
+                </div>
+              </div>
+              <Sk className="w-8 h-8 rounded-md shrink-0" />
+            </div>
+          ))}
         </div>
       </div>
-      {gap > 0 && (
-        <div className="flex items-center gap-3 px-5 pb-3 text-xs text-record-sub">
-          <span className="flex-1 border-t border-dashed border-divider" />
-          {gap} {gap === 1 ? "day" : "days"} between exams
-          <span className="flex-1 border-t border-dashed border-divider" />
-        </div>
-      )}
-    </li>
-  );
-}
-
-function ExamCountdownDigits({ targetDate }: { targetDate: Date }) {
-  const [now, setNow] = useState(() => Date.now());
-
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, []);
-
-  const diffMs = Math.max(0, targetDate.getTime() - now);
-  const days = Math.floor(diffMs / (1000 * 60 * 60 * 24));
-  const hours = Math.floor((diffMs % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
-  const minutes = Math.floor((diffMs % (1000 * 60 * 60)) / (1000 * 60));
-  const seconds = Math.floor((diffMs % (1000 * 60)) / 1000);
-
-  return (
-    <div className="grid grid-cols-4 mt-5 divide-x divide-divider" role="timer" aria-label="Time until next exam">
-      {[["Days", days], ["Hrs", hours], ["Mins", minutes], ["Secs", seconds]].map(([label, value]) => (
-        <div key={label} className="grid gap-1 justify-items-center text-xs text-record-sub">
-          <strong className="text-card-foreground text-2xl lg:text-3xl font-bold leading-none tabular-nums">
-            {String(value).padStart(2, "0")}
-          </strong>
-          {label}
-        </div>
-      ))}
     </div>
   );
 }
 
+// ─── Main Component ───────────────────────────────────────────────────────────
 export default function ExamSchedulePage() {
   const { isLoggedIn, loading: authLoading } = useAuth();
+  const isOnline = useOnlineStatus();
 
   const {
-    data: groupsRaw,
+    data: groupsData,
     loading,
     error,
     retry: load,
   } = useOfflineData<ExamScheduleGroup[]>({
-    cacheKey: "deskly::cache::exam_schedule",
-    fetcher: async () => {
-      const res = await invoke<ExamScheduleResponse>("exam_schedule_get", { semesterSubId: null });
-      return {
-        success: res.success,
-        data: res.data,
-        error: res.error,
-      };
-    },
+    cacheKey: "deskly::cache::exams",
+    fetcher: () => invoke<ExamScheduleResponse>("exam_schedule_get", { semesterSubId: null }),
     enabled: isLoggedIn && !authLoading,
+    transform: (data) => data,
   });
 
-  const groups = useMemo(() => groupsRaw || [], [groupsRaw]);
-  const [selectedTab, setSelectedTab] = useState<string>("");
-  const [exportError, setExportError] = useState(false);
-  const [exporting, setExporting] = useState(false);
-  const [currentTime, setCurrentTime] = useState<Date>(() => new Date());
+  const groups = groupsData || [];
+  const [selectedTab, setSelectedTab] = useState<string>(groups[0]?.examType ?? "");
+  const [selectedExam, setSelectedExam] = useState<ExamScheduleEntry | null>(null);
 
+  // Update selected tab if groups change and current tab is not in new groups
   useEffect(() => {
-    if (groups.length > 0 && (!selectedTab || !groups.some((g) => g.examType === selectedTab))) {
-      setSelectedTab(groups[0].examType);
+    if (groups.length > 0) {
+      const tabNames = groups.map(g => g.examType);
+      if (!selectedTab || !tabNames.includes(selectedTab)) {
+        setSelectedTab(groups[0].examType);
+      }
     }
   }, [groups, selectedTab]);
 
-  useEffect(() => {
-    const t = setInterval(() => setCurrentTime(new Date()), 60_000);
-    return () => clearInterval(t);
-  }, []);
-
+  // Select active schedules matching the current tab selection
   const activeSchedules = useMemo(() => {
     const group = groups.find((g) => g.examType === selectedTab);
     if (!group) return [];
     return [...group.schedules].sort((a, b) => {
       const da = parseDateStr(a.examDate);
       const db = parseDateStr(b.examDate);
-      if (da && db) return parseExamTime(da, a.examTime).getTime() - parseExamTime(db, b.examTime).getTime();
+      if (da && db) return da.getTime() - db.getTime();
       if (da) return -1;
       if (db) return 1;
       return a.serialNo - b.serialNo;
     });
   }, [groups, selectedTab]);
 
-  const handleDownloadGroupIcs = async () => {
-    if (exporting) return;
-    setExportError(false);
-    setExporting(true);
-    try {
-      const icsContent = generateExamGroupIcs(activeSchedules);
-      const filename = `${formatExamTypeLabel(selectedTab).replace(/\s+/g, "_")}_Exam_Schedule.ics`;
-      await invoke("save_calendar_file", {
-        content: icsContent,
-        filename,
-      });
-    } catch {
-      setExportError(true);
-    } finally {
-      setExporting(false);
-    }
-  };
+  // Flat list of exam schedules and gap elements to synchronize dividers
+  const listItems = useMemo(() => {
+    const items: Array<{ type: "exam"; data: ExamScheduleEntry } | { type: "gap"; days: number }> = [];
+    activeSchedules.forEach((exam, idx) => {
+      items.push({ type: "exam", data: exam });
+      if (idx < activeSchedules.length - 1) {
+        const nextExam = activeSchedules[idx + 1];
+        const examDate = parseDateStr(exam.examDate);
+        const nextDate = parseDateStr(nextExam.examDate);
+        if (examDate && nextDate) {
+          const dayDiff = getCalendarDayDifference(examDate, nextDate);
+          if (dayDiff > 1) {
+            items.push({ type: "gap", days: dayDiff - 1 });
+          }
+        }
+      }
+    });
+    return items;
+  }, [activeSchedules]);
 
+  // Formatted Tabs list
   const tabsList = useMemo(() => {
     return groups.map((g) => {
       const label = formatExamTypeLabel(g.examType);
+      const count = g.schedules.length;
+      
+      if (count === 0) return { id: g.examType, label, count, range: "" };
+      
       const validDates = g.schedules
-        .map((s) => parseDateStr(s.examDate))
+        .map(s => parseDateStr(s.examDate))
         .filter((d): d is Date => d !== null);
 
       if (validDates.length === 0) {
-        return { id: g.examType, label, range: "Pending" };
+        return { id: g.examType, label, count, range: "Schedule Pending" };
       }
 
-      const minDate = new Date(Math.min(...validDates.map((d) => d.getTime())));
-      const maxDate = new Date(Math.max(...validDates.map((d) => d.getTime())));
-      const fmt = (d: Date) =>
-        `${d.getDate()} ${d.toLocaleString("en-US", { month: "short" })}`;
-
-      return { id: g.examType, label, range: `${fmt(minDate)} – ${fmt(maxDate)}` };
+      const minDate = new Date(Math.min(...validDates.map(d => d.getTime())));
+      const maxDate = new Date(Math.max(...validDates.map(d => d.getTime())));
+      
+      const formatShort = (d: Date) => {
+        const day = d.getDate();
+        const mon = d.toLocaleString("en-US", { month: "short" });
+        return `${day} ${mon}`;
+      };
+      
+      const range = `${formatShort(minDate)} – ${formatShort(maxDate)}, ${minDate.getFullYear()}`;
+      return { id: g.examType, label, count, range };
     });
   }, [groups]);
 
-  const nextExamInfo = useMemo(() => {
-    const allExams = groups.flatMap((g) => g.schedules);
-    const futureExams = allExams
-      .map((s) => {
-        const d = parseDateStr(s.examDate);
-        if (!d || !/\d{1,2}:\d{2}/.test(s.examTime)) return null;
-        return { exam: s, targetDate: parseExamTime(d, s.examTime) };
-      })
-      .filter(
-        (item): item is { exam: ExamScheduleEntry; targetDate: Date } =>
-          item !== null && item.targetDate.getTime() > currentTime.getTime()
-      )
-      .sort((a, b) => a.targetDate.getTime() - b.targetDate.getTime());
+  const shell = (children: React.ReactNode) => <>{children}</>;
 
-    if (futureExams.length === 0) return null;
+  const showOffline = groups.length === 0 && (isOnline === false || isNetworkError(error, isOnline));
 
-    const { exam, targetDate } = futureExams[0];
-    const dateFormatted = targetDate.toLocaleDateString("en-US", {
-      weekday: "short",
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-    });
-
-    return { exam, dateFormatted, targetDate };
-  }, [groups, currentTime]);
-
-  const tabStats = useMemo(() => {
-    if (activeSchedules.length === 0) {
-      return { totalExams: 0, upcomingExams: 0, span: "0d" };
-    }
-
-    const validDates = activeSchedules
-      .map((s) => parseDateStr(s.examDate))
-      .filter((d): d is Date => d !== null);
-
-    const upcomingCount = activeSchedules.filter((s) => {
-      const d = parseDateStr(s.examDate);
-      if (!d) return false;
-      if (/\d{1,2}:\d{2}/.test(s.examTime)) return parseExamTime(d, s.examTime) > currentTime;
-      return d.setHours(23, 59, 59, 999) > currentTime.getTime();
-    }).length;
-
-    if (validDates.length === 0) {
-      return {
-        totalExams: activeSchedules.length,
-        upcomingExams: 0,
-        span: "TBA",
-      };
-    }
-
-    const minDate = Math.min(...validDates.map((d) => d.getTime()));
-    const maxDate = Math.max(...validDates.map((d) => d.getTime()));
-    const days = Math.floor((maxDate - minDate) / (1000 * 60 * 60 * 24)) + 1;
-
-    return {
-      totalExams: activeSchedules.length,
-      upcomingExams: upcomingCount,
-      span: `${days}d`,
-    };
-  }, [activeSchedules, currentTime]);
+  if (showOffline && !loading) {
+    return shell(<OfflineDisplay onRetry={load} />);
+  }
 
   if (authLoading || (loading && groups.length === 0)) {
-    return <AcademicListSkeleton page="exams" />;
+    return shell(<ExamSkeleton />);
   }
 
   const isNotReleased = error?.includes("Could not find exam schedule table");
 
   if (error && groups.length === 0 && !isNotReleased) {
-    return (
-      <div data-plain className="flex h-full items-center justify-center">
+    return shell(
+      <div className="flex h-full items-center justify-center">
         <ErrorDisplay message={error} onRetry={load} />
       </div>
     );
   }
 
-  const activeTabMeta = tabsList.find((t) => t.id === selectedTab);
-  const reportingMins = selectedTab.toUpperCase().includes("FAT") ? "30" : "15";
+  return shell(
+    <div className="w-full space-y-6 px-2 py-4 font-saira select-none overscroll-y-contain relative">
+      <style>{`.font-saira { font-family: 'Saira', sans-serif !important; }`}</style>
 
-  return (
-    <div className="flex flex-col gap-4 min-w-0">
-      <div className="flex items-center justify-between flex-wrap gap-3">
-        <div className="min-w-0">
-          <h1 className="text-2xl sm:text-3xl font-bold leading-tight tracking-tight text-foreground">My Exams</h1>
-          {activeTabMeta && <p className="text-xs sm:text-sm text-record-sub mt-1">{activeTabMeta.label} · {activeTabMeta.range}</p>}
-        </div>
-        <div className="flex items-center flex-wrap gap-2.5">
-          {!!tabsList.length && (
-            <div className="inline-flex items-center flex-wrap gap-1 p-1.5 rounded-full liquid-glass text-muted-foreground text-xs font-semibold" role="group" aria-label="Exam type">
-              {tabsList.map(tab => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  aria-pressed={selectedTab === tab.id}
-                  disabled={exporting}
-                  onClick={() => { setSelectedTab(tab.id); setExportError(false); }}
-                  className={`px-4 py-2 rounded-full transition-colors cursor-pointer disabled:opacity-50 ${
-                    selectedTab === tab.id
-                      ? "bg-record-fill text-primary-foreground"
-                      : "hover:bg-hover-surface hover:text-card-foreground"
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-          )}
-          {activeSchedules.some(item => parseDateStr(item.examDate)) && (
-            <button
-              type="button"
-              onClick={handleDownloadGroupIcs}
-              disabled={exporting || loading}
-              aria-busy={exporting}
-              className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl bg-record-fill text-primary-foreground hover:bg-primary-hover text-xs sm:text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50"
-            >
-              <CalendarRange className="w-4 h-4 shrink-0" />
-              {exporting ? "Exporting…" : `Export ${formatExamTypeLabel(selectedTab)}`}
-            </button>
-          )}
-        </div>
+      {/* Illustration image absolute header */}
+      <div className="absolute -top-4 right-0 w-[200px] h-[160px] pointer-events-none select-none z-0">
+        <img
+          src={examsImg}
+          className="w-full h-full object-contain opacity-95 dark:opacity-75"
+          style={{
+            maskImage: "radial-gradient(ellipse at 30% 40%, #fff 30%, rgba(255,255,255,0.85) 50%, rgba(255,255,255,0.2) 80%, transparent 95%)",
+            WebkitMaskImage: "radial-gradient(ellipse at 30% 40%, #fff 30%, rgba(255,255,255,0.85) 50%, rgba(255,255,255,0.2) 80%, transparent 95%)"
+          }}
+          alt="Exams Illustration"
+        />
       </div>
-      {exportError && <p role="alert" className="rounded-2xl bg-card text-card-foreground p-4 shadow-xs text-center text-sm">Could not save the calendar file. Please try again.</p>}
-      {error && !isNotReleased && (
-        <div role="alert" className="rounded-2xl bg-card text-card-foreground p-4 shadow-xs text-center text-sm">
-          Showing saved exams. {error}{" "}
-          <button type="button" onClick={load} className="text-record-ink font-semibold underline cursor-pointer">Retry</button>
+
+      {/* Error banner */}
+      {error && !isNotReleased && !isNetworkError(error, isOnline) && (
+        <div className="relative z-10 flex items-center justify-between gap-4 px-4 py-3 bg-destructive/10 border border-destructive/20 text-destructive rounded-lg">
+          <p className="text-xs font-semibold truncate">Sync failed — {error}</p>
+          <button onClick={load} className="text-xs font-bold uppercase tracking-wider shrink-0 border-0 bg-transparent text-destructive cursor-pointer">
+            Retry
+          </button>
         </div>
       )}
-      {isNotReleased || !groups.length ? (
-        <div className="rounded-2xl bg-card text-card-foreground p-6 shadow-xs text-center text-sm">
-          The exam schedule is not available for this semester yet.{" "}
-          <button type="button" onClick={load} className="text-record-ink font-semibold underline cursor-pointer">Retry</button>
+
+      {/* ── Header ──────────────────────────────────────────────────────────── */}
+      <header className="relative z-10 flex items-start justify-between gap-4 shrink-0">
+        <div className="flex items-start gap-2 min-w-0">
+          <div className="w-6 h-6 text-primary shrink-0 mt-0.5 flex items-center justify-center">
+            {/* Calendar grid icon */}
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M8 2v4" />
+              <path d="M16 2v4" />
+              <rect width="18" height="18" x="3" y="4" rx="2" />
+              <path d="M3 10h18" />
+              <path d="M8 14h.01" />
+              <path d="M12 14h.01" />
+              <path d="M16 14h.01" />
+              <path d="M8 18h.01" />
+              <path d="M12 18h.01" />
+              <path d="M16 18h.01" />
+            </svg>
+          </div>
+          <div className="space-y-1 min-w-0">
+            <h1 className="text-2xl font-medium tracking-tight text-foreground leading-none">
+              Exams
+            </h1>
+          </div>
+        </div>
+      </header>
+
+      {/* ── Exam Type Tabs ────────────────────────────────────────────────────── */}
+      {groups.length > 0 && (
+        <div className="relative z-10 flex gap-3 overflow-x-auto no-scrollbar pb-1 -mx-2 px-2 shrink-0">
+          {tabsList.map((tab) => {
+            const active = selectedTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                onClick={() => setSelectedTab(tab.id)}
+                className={`px-4 py-2 rounded-md text-xs font-bold uppercase tracking-wider cursor-pointer border transition-all duration-150 shrink-0
+                  ${active
+                    ? "bg-primary border-primary text-primary-foreground shadow shadow-primary/10"
+                    : "bg-muted/25 border-border/10 text-muted-foreground hover:bg-muted/35"
+                  }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* ── Content View ────────────────────────────────────────────────────── */}
+      {isNotReleased ? (
+        <div className="relative z-10 flex flex-col items-center justify-center py-20 gap-3 text-center bg-muted/15 dark:bg-[#0e0e0f]/20 border border-border/40 dark:border-border/10 rounded-lg">
+          <CalendarRange className="w-8 h-8 text-muted-foreground/20" />
+          <div>
+            <h2 className="text-sm font-semibold text-foreground">Exams Not Uploaded</h2>
+            <p className="text-xs text-muted-foreground mt-1 max-w-xs px-4">
+              The university has not released or uploaded the exam schedule for this semester on VTOP yet.
+            </p>
+          </div>
+        </div>
+      ) : activeSchedules.length === 0 ? (
+        <div className="relative z-10 flex flex-col items-center justify-center py-20 gap-3 text-center bg-muted/15 dark:bg-[#0e0e0f]/20 border border-border/40 dark:border-border/10 rounded-lg">
+          <FileText className="w-8 h-8 text-muted-foreground/20" />
+          <div>
+            <p className="text-sm font-bold text-foreground">No exam schedules loaded</p>
+            <p className="text-xs text-muted-foreground mt-1">Select a semester or check VTOP records.</p>
+          </div>
         </div>
       ) : (
-        <div className="grid items-start gap-4 lg:grid-cols-[minmax(16rem,28%)_minmax(0,1fr)]">
-          <aside className="min-w-0 overflow-hidden rounded-3xl liquid-glass text-card-foreground wrap-anywhere">
-            {nextExamInfo ? (
-              <>
-                <div className="bg-(--tone-2) p-4 lg:p-6">
-                  <h2 className="flex items-center gap-2 text-sm font-bold"><CalendarDays className="size-4" />Next exam</h2>
-                  <ExamCountdownDigits targetDate={nextExamInfo.targetDate} />
+        <div className="space-y-3 relative z-10">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-bold text-foreground flex items-center gap-2 leading-none uppercase tracking-wider">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="text-primary">
+                <rect width="18" height="18" x="3" y="4" rx="2" />
+                <path d="M3 10h18" />
+                <path d="M8 14h.01" />
+                <path d="M12 14h.01" />
+                <path d="M16 14h.01" />
+              </svg>
+              {formatExamTypeLabel(selectedTab)} Schedule
+            </h2>
+          </div>
+
+          <div className="flex flex-col gap-3">
+            {listItems.map((item, idx) => {
+              if (item.type === "gap") {
+                return (
+                  <div key={`gap-${idx}`} className="flex justify-center py-1 select-none">
+                    <span className="text-muted-foreground/70 text-xs font-bold uppercase tracking-widest flex items-center gap-1.5">
+                      <Clock className="w-3.5 h-3.5 text-muted-foreground/45" />
+                      <span>{item.days} {item.days === 1 ? "Day" : "Days"} Gap</span>
+                    </span>
+                  </div>
+                );
+              }
+
+              const exam = item.data;
+              const examDate = parseDateStr(exam.examDate);
+              const isScheduled = examDate !== null;
+              
+              const dayNum = isScheduled ? examDate.getDate() : "TBA";
+              const weekDayStr = isScheduled ? examDate.toLocaleString("en-US", { weekday: "short" }).toUpperCase() : "";
+
+              const displayExamTime = exam.examTime && exam.examTime !== "-" ? exam.examTime.split("-")[0].trim() : "TBA";
+              const displayVenue = exam.venue && exam.venue !== "-" ? exam.venue : "TBA";
+              const displaySeatNo = exam.seatNo && exam.seatNo !== "-" ? `Seat ${exam.seatNo}` : "Seat TBA";
+
+              return (
+                <div
+                  key={`${exam.courseCode}-${idx}`}
+                  onClick={() => setSelectedExam(exam)}
+                  className="p-3.5 bg-background/50 backdrop-blur-xl border border-border/20 rounded-xl shadow-sm flex items-center justify-between gap-3 cursor-pointer hover:bg-muted/15 active:opacity-80 transition-all duration-150"
+                >
+                  {/* Left: Date Tile & Info */}
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                    {/* Glassmorphic Date Bubble */}
+                    <div className="w-11 h-11 rounded-lg flex flex-col items-center justify-center shrink-0 border border-border/20 bg-muted/20 text-foreground/80">
+                      <span className="text-sm font-extrabold leading-none">{dayNum}</span>
+                      {isScheduled && <span className="text-[10px] font-bold uppercase leading-none mt-0.5 tracking-wider">{weekDayStr}</span>}
+                    </div>
+
+                    {/* Course Code, Slot, Title & Sub-line */}
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-xs font-black tracking-widest text-primary uppercase leading-none">
+                          {exam.courseCode}
+                        </span>
+                        {exam.slot && (
+                          <span className="text-[11px] font-medium text-muted-foreground/60 leading-none">
+                            • {exam.slot}
+                          </span>
+                        )}
+                      </div>
+                      <h4 className="text-xs font-bold text-foreground truncate leading-snug">
+                        {exam.courseTitle}
+                      </h4>
+                      <div className="flex items-center gap-3 text-[11px] text-muted-foreground/80 font-medium pt-0.5 truncate">
+                        <span className="flex items-center gap-1 shrink-0">
+                          <Clock className="w-3 h-3 text-primary/70 shrink-0" />
+                          <span>{displayExamTime}</span>
+                        </span>
+                        <span className="flex items-center gap-1 truncate">
+                          <MapPin className="w-3 h-3 text-primary/70 shrink-0" />
+                          <span className="truncate">{displayVenue}</span>
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Right: Seat & Chevron */}
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="text-xs font-semibold text-muted-foreground/80 leading-none">
+                      {displaySeatNo}
+                    </span>
+                    <ChevronRight className="w-4 h-4 text-muted-foreground/40 shrink-0" />
+                  </div>
                 </div>
-                <div className="p-4 lg:p-6">
-                  <p className="text-xs font-semibold text-(--record-ink)">{formatExamTypeLabel(nextExamInfo.exam.examType)} · {nextExamInfo.exam.courseCode}</p>
-                  <h3 className="mt-1 text-base font-bold lg:mt-2 lg:text-xl">{nextExamInfo.exam.courseTitle}</h3>
-                  <p className="mt-2 text-sm font-semibold lg:mt-4">{nextExamInfo.dateFormatted}</p>
-                  <p className="mt-1 text-sm">{nextExamInfo.exam.examTime}</p>
-                  <p className="mt-2 flex items-center gap-2 text-sm font-bold lg:mt-4"><MapPin className="size-4 shrink-0" />{display(nextExamInfo.exam.venue)}</p>
-                  <p className="mt-1 text-sm">{seat(nextExamInfo.exam)}</p>
-                  <p className="mt-2 text-sm text-(--record-sub)">Report at {display(nextExamInfo.exam.reportingTime)}</p>
-                </div>
-              </>
-            ) : <p className="p-5">No upcoming exams with a confirmed start time.</p>}
-          </aside>
-          <section className="min-w-0 rounded-3xl liquid-glass text-card-foreground">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b px-5 py-4">
-              <h2 className="font-bold">{activeTabMeta?.label} schedule</h2>
-              <p className="text-xs font-medium text-(--record-sub)">{tabStats.totalExams} {tabStats.totalExams === 1 ? "exam" : "exams"} · {tabStats.upcomingExams} upcoming · Span {tabStats.span}</p>
-            </div>
-            <div className="flex gap-2 border-b px-5 py-3 text-xs leading-relaxed text-(--record-sub)">
-              <AlertCircle className="size-4 shrink-0" />
-              <p>For {activeTabMeta?.label}, arrive {reportingMins} minutes before reporting time. If it’s missing, use the exam start time.</p>
-            </div>
-            {activeSchedules.length ? (
-              <ol aria-label={`${activeTabMeta?.label} schedule`}>
-                {activeSchedules.map((exam, i) => (
-                  <ExamRow key={`${selectedTab}-${exam.courseCode}-${i}`} exam={exam} next={activeSchedules[i + 1]} />
-                ))}
-              </ol>
-            ) : <p className="p-6">No exams listed for this selection. Check the semester or VTOP records.</p>}
-          </section>
+              );
+            })}
+          </div>
         </div>
       )}
+
+      {/* ── Slide-up Drawer for Details ─────────────────────────────────────── */}
+      <Drawer
+        open={selectedExam !== null}
+        onOpenChange={(open) => {
+          if (!open) setSelectedExam(null);
+        }}
+      >
+        <DrawerContent className="pb-[calc(1.5rem+env(safe-area-inset-bottom))] font-saira max-h-[92vh] bg-background border-t border-border/10 rounded-t-[32px] flex flex-col">
+          <div className="overflow-y-auto no-scrollbar px-6 space-y-6 pt-6 flex-1">
+            
+            {/* Drawer Header */}
+            <div className="flex items-start justify-between gap-4">
+              <div className="flex-1 min-w-0 space-y-2">
+                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider flex-wrap">
+                  <span className="text-primary font-black">
+                    {selectedExam?.courseCode}
+                  </span>
+                  <span className="text-muted-foreground/30">•</span>
+                  <span className="text-muted-foreground font-semibold">
+                    {selectedExam?.courseType.trim()}
+                  </span>
+                  <span className="text-muted-foreground/30">•</span>
+                  <span className="text-muted-foreground font-semibold">
+                    {selectedExam?.examType}
+                  </span>
+                </div>
+                <h3 className="text-xl font-extrabold text-foreground leading-snug tracking-tight">
+                  {selectedExam?.courseTitle}
+                </h3>
+              </div>
+              
+              {/* Close Button */}
+              <button
+                onClick={() => setSelectedExam(null)}
+                className="p-2 rounded-full bg-muted/40 hover:bg-muted/60 text-muted-foreground hover:text-foreground active:opacity-75 transition-all border-none cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <Separator className="bg-border/10" />
+
+            {/* Drawer Body details */}
+            {selectedExam && (() => {
+              const isExamScheduled = parseDateStr(selectedExam.examDate) !== null;
+              const seatText = selectedExam.seatNo && selectedExam.seatNo !== "-" ? `Seat ${selectedExam.seatNo}` : "Seat TBA";
+              const timingText = selectedExam.examTime && selectedExam.examTime !== "-" 
+                ? `${selectedExam.examTime} (Reporting: ${selectedExam.reportingTime && selectedExam.reportingTime !== "-" ? selectedExam.reportingTime : "30 mins before schedule"})`
+                : "Schedule Pending";
+              const venueText = selectedExam.venue && selectedExam.venue !== "-"
+                ? (selectedExam.seatLocation && selectedExam.seatLocation !== "-" ? `${selectedExam.venue} (Location: ${selectedExam.seatLocation})` : selectedExam.venue)
+                : "Venue TBA";
+
+              const detailsList = [
+                { icon: Hash,          label: "Class ID",       value: selectedExam.classId || "N/A" },
+                { icon: LayoutGrid,    label: "Slot",           value: selectedExam.slot || "N/A" },
+                { icon: Award,         label: "Seat Number",    value: seatText },
+                { icon: Clock,         label: "Exam Timing",    value: timingText },
+                { icon: MapPin,        label: "Venue / Room",   value: venueText },
+              ];
+              return (
+                <div className="space-y-6">
+                  {/* 1. Details Grid */}
+                  <div className="grid grid-cols-2 gap-y-5 gap-x-4 py-1">
+                    {detailsList.map(({ icon: Icon, label, value }) => (
+                      <div key={label} className="space-y-1 col-span-2 sm:col-span-1">
+                        <span className="text-xs font-bold text-muted-foreground/45 uppercase tracking-widest leading-none block">
+                          {label}
+                        </span>
+                        <div className="flex items-center gap-2 pt-0.5">
+                          <Icon className="w-4 h-4 text-muted-foreground/60 shrink-0" />
+                          <span className="text-sm font-semibold text-foreground truncate">{value}</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Calendar Add Button */}
+                  <button
+                    disabled={!isExamScheduled}
+                    onClick={async () => {
+                      if (!isExamScheduled) return;
+                      const icsContent = generateExamGroupIcs([selectedExam]);
+                      const filename = `${selectedExam.courseCode}_Exam.ics`;
+                      try {
+                        await invoke("save_calendar_file", {
+                          content: icsContent,
+                          filename,
+                        });
+                      } catch (e) {
+                        console.error("Failed to save calendar file", e);
+                      }
+                    }}
+                    className="w-full py-3 bg-primary hover:opacity-90 active:opacity-75 transition-all text-primary-foreground font-black text-sm rounded-lg flex items-center justify-center gap-2 border-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    <CalendarRange className="w-4 h-4 shrink-0" />
+                    <span>{isExamScheduled ? "Add to Calendar" : "Calendar Export Unavailable (TBA)"}</span>
+                  </button>
+                </div>
+              );
+            })()}
+          </div>
+        </DrawerContent>
+      </Drawer>
     </div>
   );
 }

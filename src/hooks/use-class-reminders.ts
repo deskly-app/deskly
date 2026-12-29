@@ -2,10 +2,15 @@ import { useEffect, useRef } from "react";
 import {
   getNotificationSettings,
   notifyUpcomingClass,
+  parseTimeToMinutes,
+  syncScheduledClassReminders,
+  isMobilePlatform,
+  NOTIFICATIONS_SETTINGS_EVENT,
 } from "@/lib/notifications";
 import type { WeeklySchedule } from "@/lib/calendar-export-utils";
 
 const TIMETABLE_CACHE_KEY = "deskly::cache::timetable";
+const NOTIFIED_STORE_KEY = "deskly::notifications::notified";
 
 const DAY_MAP: Record<number, keyof WeeklySchedule> = {
   0: "sunday",
@@ -18,26 +23,7 @@ const DAY_MAP: Record<number, keyof WeeklySchedule> = {
 };
 
 /**
- * Parses time format (e.g. "08:00 AM", "02:30 PM") into minutes from midnight.
- */
-function parseTimeToMinutes(timeStr: string): number {
-  if (!timeStr) return 0;
-  const parts = timeStr.trim().toUpperCase().split(" ");
-  if (parts.length < 2) return 0;
-
-  const [hoursStr, minsStr] = parts[0].split(":");
-  let hours = parseInt(hoursStr, 10) || 0;
-  const mins = parseInt(minsStr, 10) || 0;
-  const modifier = parts[1];
-
-  if (modifier === "PM" && hours !== 12) hours += 12;
-  if (modifier === "AM" && hours === 12) hours = 0;
-
-  return hours * 60 + mins;
-}
-
-/**
- * Returns today's ISO date string (YYYY-MM-DD) for deduplication partitioning.
+ * Returns today's local date string (YYYY-MM-DD) for deduplication partitioning.
  */
 function getTodayDateKey(): string {
   const now = new Date();
@@ -47,39 +33,81 @@ function getTodayDateKey(): string {
   return `${year}-${month}-${day}`;
 }
 
+function readTimetableCache(): WeeklySchedule | null {
+  try {
+    const raw = localStorage.getItem(TIMETABLE_CACHE_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw) as WeeklySchedule;
+  } catch (err) {
+    console.warn("[useClassReminders] Failed to parse timetable cache:", err);
+    return null;
+  }
+}
+
+function readNotifiedKeys(todayDateKey: string): Set<string> {
+  try {
+    const raw = localStorage.getItem(NOTIFIED_STORE_KEY);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw) as { date?: string; keys?: string[] };
+    if (parsed.date !== todayDateKey || !Array.isArray(parsed.keys)) {
+      return new Set();
+    }
+    return new Set(parsed.keys);
+  } catch {
+    return new Set();
+  }
+}
+
+function writeNotifiedKeys(todayDateKey: string, keys: Set<string>): void {
+  try {
+    localStorage.setItem(
+      NOTIFIED_STORE_KEY,
+      JSON.stringify({ date: todayDateKey, keys: Array.from(keys) })
+    );
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 /**
- * Hook that periodically evaluates today's class schedule and dispatches
- * native notifications prior to lecture / lab start times.
+ * Hook that manages class reminder notifications:
+ * - On mobile (Android/iOS): schedules native OS repeating alarms so reminders
+ *   work even when the app is backgrounded or closed, falling back to foreground
+ *   polling if native scheduling is unavailable.
+ * - On desktop: evaluates today's class schedule every 30s with persisted daily deduplication.
  */
 export function useClassReminders(): void {
-  // Set of class keys notified today: `${todayKey}_${courseCode}_${slot}_${startTime}`
-  const notifiedSetRef = useRef<Set<string>>(new Set());
-  // Track the last date we evaluated — used to prune stale dedup keys on rollover
-  const lastPruneDateRef = useRef<string>("");
+  const nativeScheduledRef = useRef<boolean>(false);
 
   useEffect(() => {
+    let cancelled = false;
+
+    async function syncNative(): Promise<void> {
+      if (!isMobilePlatform()) return;
+      const settings = getNotificationSettings();
+      const timetable = readTimetableCache();
+      const scheduled = await syncScheduledClassReminders(timetable, settings);
+      if (!cancelled) {
+        nativeScheduledRef.current = scheduled;
+      }
+    }
+
     function evaluateSchedule(): void {
+      // If mobile native OS scheduling is active, avoid firing duplicate foreground alerts
+      if (isMobilePlatform() && nativeScheduledRef.current) {
+        return;
+      }
+
       const settings = getNotificationSettings();
       if (!settings.enabled || !settings.classRemindersEnabled) {
         return;
       }
 
-      let timetable: WeeklySchedule | null = null;
-      try {
-        const raw = localStorage.getItem(TIMETABLE_CACHE_KEY);
-        if (raw) {
-          timetable = JSON.parse(raw) as WeeklySchedule;
-        }
-      } catch (err) {
-        console.warn("[useClassReminders] Failed to parse timetable cache:", err);
-        return;
-      }
-
+      const timetable = readTimetableCache();
       if (!timetable) return;
 
       const now = new Date();
-      const dayOfWeek = now.getDay();
-      const dayKey = DAY_MAP[dayOfWeek];
+      const dayKey = DAY_MAP[now.getDay()];
       const todayClasses = timetable[dayKey];
 
       if (!todayClasses || !Array.isArray(todayClasses) || todayClasses.length === 0) {
@@ -89,26 +117,24 @@ export function useClassReminders(): void {
       const currentMinutes = now.getHours() * 60 + now.getMinutes();
       const todayDateKey = getTodayDateKey();
       const leadMinutes = settings.classReminderLeadMins || 10;
-
-      // Prune stale dedup keys when the date rolls over (prevents unbounded Set growth)
-      if (lastPruneDateRef.current !== todayDateKey) {
-        notifiedSetRef.current.clear();
-        lastPruneDateRef.current = todayDateKey;
-      }
+      const notifiedKeys = readNotifiedKeys(todayDateKey);
+      let updatedKeys = false;
 
       for (const entry of todayClasses) {
         if (!entry.startTime || !entry.courseCode) continue;
 
         const startMinutes = parseTimeToMinutes(entry.startTime);
+        if (startMinutes === null) continue;
+
         const minutesUntilStart = startMinutes - currentMinutes;
 
-        // Fire if within the reminder window. Lower bound is -1 to catch classes that
-        // started between two 30-second ticks (prevents a missed notification).
+        // Fire once within the reminder window (lower bound -1 catches boundary ticks)
         if (minutesUntilStart <= leadMinutes && minutesUntilStart >= -1) {
           const dedupKey = `${todayDateKey}_${entry.courseCode}_${entry.slot || "NOSLOT"}_${entry.startTime}`;
 
-          if (!notifiedSetRef.current.has(dedupKey)) {
-            notifiedSetRef.current.add(dedupKey);
+          if (!notifiedKeys.has(dedupKey)) {
+            notifiedKeys.add(dedupKey);
+            updatedKeys = true;
             const remaining = Math.max(0, minutesUntilStart);
             notifyUpcomingClass(entry, remaining).catch((err) => {
               console.error("[useClassReminders] Failed to dispatch class reminder:", err);
@@ -116,16 +142,49 @@ export function useClassReminders(): void {
           }
         }
       }
+
+      if (updatedKeys) {
+        writeNotifiedKeys(todayDateKey, notifiedKeys);
+      }
     }
 
-    // Evaluate immediately on mount
-    evaluateSchedule();
+    const handleSettingsChange = () => {
+      syncNative().then(() => {
+        if (!cancelled) evaluateSchedule();
+      });
+    };
 
-    // Re-evaluate every 30 seconds
-    const intervalId = setInterval(evaluateSchedule, 30000);
+    const handleCacheUpdate = (event: Event) => {
+      const detail = (event as CustomEvent<{ key?: string }>).detail;
+      if (!detail?.key || detail.key === TIMETABLE_CACHE_KEY) {
+        syncNative().then(() => {
+          if (!cancelled) evaluateSchedule();
+        });
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        evaluateSchedule();
+      }
+    };
+
+    // Initial sync & evaluation
+    syncNative().then(() => {
+      if (!cancelled) evaluateSchedule();
+    });
+
+    const intervalId = setInterval(evaluateSchedule, 30_000);
+    window.addEventListener(NOTIFICATIONS_SETTINGS_EVENT, handleSettingsChange);
+    window.addEventListener("deskly::cache-updated", handleCacheUpdate);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
 
     return () => {
+      cancelled = true;
       clearInterval(intervalId);
+      window.removeEventListener(NOTIFICATIONS_SETTINGS_EVENT, handleSettingsChange);
+      window.removeEventListener("deskly::cache-updated", handleCacheUpdate);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
   }, []);
 }

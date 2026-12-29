@@ -156,8 +156,15 @@ export default function AttendanceDetailPage() {
     error,
     retry: load,
   } = useOfflineData<AttendanceDetailRecord[]>({
-    cacheKey: `deskly::cache::attendance_detail_${classId}`,
-    fetcher: () => getAttendanceDetail(classId!, record!.slot),
+    cacheKey: classId ? `deskly::cache::attendance_detail_${classId}` : "",
+    fetcher: () => {
+      const semesterId = localStorage.getItem("deskly::cache::attendance_semester") || undefined;
+      return getAttendanceDetail(classId!, record!.slot, {
+        courseId: record!.courseId,
+        courseType: record!.courseTypeCode,
+        semesterId,
+      });
+    },
     enabled: !!classId && !!record,
   });
 
@@ -348,8 +355,20 @@ export default function AttendanceDetailPage() {
           ) : (
             <div className="flex flex-col items-center justify-center py-16 gap-3 text-center">
               <Calendar className="w-8 h-8 text-muted-foreground/20" />
-              <p className="text-sm font-bold text-foreground">No sessions</p>
-              <p className="text-xs text-muted-foreground">Detailed log hasn't been synced.</p>
+              <p className="text-sm font-bold text-foreground">
+                {error ? "Could not load session logs" : "No sessions"}
+              </p>
+              <p className="text-xs text-muted-foreground max-w-xs">
+                {error || "Detailed log hasn't been synced."}
+              </p>
+              <button
+                type="button"
+                onClick={() => load()}
+                disabled={isRetrying || loading}
+                className="mt-1 min-w-[120px] h-9 px-4 py-2 rounded-md bg-primary/10 hover:bg-primary/15 text-primary text-xs font-bold transition-all border border-primary/20 cursor-pointer disabled:opacity-50"
+              >
+                {isRetrying ? "Syncing..." : "Retry"}
+              </button>
             </div>
           )
         ) : (

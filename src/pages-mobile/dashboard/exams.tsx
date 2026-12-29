@@ -305,7 +305,7 @@ export default function ExamSchedulePage() {
           </div>
           <div className="space-y-1 min-w-0">
             <h1 className="text-2xl font-medium tracking-tight text-foreground leading-none">
-              My Exams
+              Exams
             </h1>
           </div>
         </div>

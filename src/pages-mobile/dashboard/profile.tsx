@@ -130,7 +130,7 @@ export default function StudentProfilePage() {
       <header className="relative z-10 flex items-start justify-between gap-4 mt-2">
         <div className="space-y-1.5 min-w-0 pt-1">
           <h1 className="text-3xl font-extrabold text-foreground tracking-tight leading-tight">
-            My Profile
+            Profile
           </h1>
           <p className="text-xs text-muted-foreground/60 leading-normal">
             View and manage your academic information

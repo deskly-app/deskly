@@ -146,7 +146,7 @@ export default function MarksPage() {
       {/* Header */}
       <header className="relative z-10 flex items-center gap-2">
         <Target className="w-6 h-6 text-primary shrink-0" />
-        <h1 className="text-2xl font-medium tracking-tight text-foreground leading-none">My Marks</h1>
+        <h1 className="text-2xl font-medium tracking-tight text-foreground leading-none">Marks</h1>
       </header>
 
       {filteredCourses.length === 0 ? (

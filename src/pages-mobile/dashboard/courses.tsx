@@ -397,7 +397,7 @@ export default function CoursesPage() {
         <Layers className="w-6 h-6 text-primary shrink-0" />
         <div className="space-y-1 min-w-0">
           <h1 className="text-xl font-bold tracking-tight text-foreground leading-none truncate">
-            My Courses
+            Courses
           </h1>
         </div>
       </header>

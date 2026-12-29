@@ -372,7 +372,7 @@ export default function GradesPage() {
         <div className="flex items-center gap-2">
           <GraduationCap className="w-6 h-6 text-primary shrink-0" />
           <h1 className="text-2xl font-medium tracking-tight text-foreground leading-none truncate">
-            My Grades
+            Grades
           </h1>
         </div>
       </header>

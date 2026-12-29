@@ -510,18 +510,12 @@ export default function TimetablePage() {
 
       {/* ── Header ──────────────────────────────────────────────────────────── */}
       <header className="flex items-start justify-between gap-4">
-        <div className="space-y-0.5 min-w-0">
-          <div className="flex items-center gap-2">
-            <Calendar className="w-6 h-6 text-primary shrink-0" />
-            <h1 className="text-2xl font-medium tracking-tight text-foreground leading-none truncate">
-              My Timetable
-            </h1>
-          </div>
-          <p className="text-xs text-muted-foreground leading-none pt-0.5">
-            Stay on track with your classes
-          </p>
+        <div className="flex items-center gap-2 min-w-0">
+          <Calendar className="w-6 h-6 text-primary shrink-0" />
+          <h1 className="text-2xl font-medium tracking-tight text-foreground leading-none truncate">
+            Timetable
+          </h1>
         </div>
-
       </header>
 
       {/* ── Calendar Days Horizontally Scrollable / Slidable Row ────────────────── */}

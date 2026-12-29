@@ -183,25 +183,40 @@ export default function MobileSettings() {
   const [notificationSettings, setNotificationSettings] = useState<NotificationSettings>(getNotificationSettings);
   const [hasNotificationPermission, setHasNotificationPermission] = useState<boolean | null>(null);
   const [isTestingNotification, setIsTestingNotification] = useState(false);
-  const [testResult, setTestResult] = useState<string | null>(null);
+  const [testResult, setTestResult] = useState<{ text: string; isError?: boolean } | null>(null);
   const testResultTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const showNotifFeedback = (text: string, isError = false) => {
+    setTestResult({ text, isError });
+    if (testResultTimeoutRef.current) clearTimeout(testResultTimeoutRef.current);
+    testResultTimeoutRef.current = setTimeout(() => setTestResult(null), 4000);
+  };
+
   useEffect(() => {
-    isPermissionGranted().then(setHasNotificationPermission).catch(() => {});
+    isPermissionGranted()
+      .then((granted) => {
+        setHasNotificationPermission(granted);
+      })
+      .catch(() => setHasNotificationPermission(false));
   }, []);
 
   const handleToggleMaster = async (enabled: boolean) => {
     const prev = notificationSettings.enabled;
     try {
-      if (enabled && !hasNotificationPermission) {
-        const granted = await requestPermission();
+      if (enabled) {
+        let granted = hasNotificationPermission === true ? true : await isPermissionGranted();
+        if (!granted) {
+          granted = await requestPermission();
+        }
         setHasNotificationPermission(granted);
-        if (!granted) return; // Don't enable if OS denied permission
+        if (!granted) {
+          showNotifFeedback("Permission denied. Allow notifications in system settings.", true);
+          return;
+        }
       }
       const updated = saveNotificationSettings({ enabled });
       setNotificationSettings(updated);
     } catch {
-      // Revert toggle to previous state on unexpected failure
       setNotificationSettings((s) => ({ ...s, enabled: prev }));
     }
   };
@@ -211,8 +226,7 @@ export default function MobileSettings() {
     setNotificationSettings(updated);
   };
 
-  const handleChangeLeadMins = (minsStr: string) => {
-    const mins = parseInt(minsStr, 10) || 10;
+  const handleChangeLeadMins = (mins: number) => {
     const updated = saveNotificationSettings({ classReminderLeadMins: mins });
     setNotificationSettings(updated);
   };
@@ -230,16 +244,14 @@ export default function MobileSettings() {
       const granted = await isPermissionGranted();
       setHasNotificationPermission(granted);
       if (ok) {
-        setTestResult("Test alert sent!");
+        showNotifFeedback("Sample class alert sent.");
       } else {
-        setTestResult("Permission needed or blocked by OS.");
+        showNotifFeedback("Permission required to send alerts.", true);
       }
     } catch {
-      setTestResult("Failed to send test alert.");
+      showNotifFeedback("Could not send test alert.", true);
     } finally {
       setIsTestingNotification(false);
-      if (testResultTimeoutRef.current) clearTimeout(testResultTimeoutRef.current);
-      testResultTimeoutRef.current = setTimeout(() => setTestResult(null), 4000);
     }
   };
 
@@ -491,10 +503,19 @@ export default function MobileSettings() {
 
       {/* ── Notifications Section ───────────────────────────────────────────── */}
       <section className="relative z-10 space-y-2.5">
-        <div className="px-1">
+        <div className="flex items-center justify-between px-1">
           <h2 className="text-xs font-bold text-muted-foreground/50 uppercase tracking-widest leading-none">
             Notifications
           </h2>
+          {hasNotificationPermission === false && (
+            <button
+              type="button"
+              onClick={() => handleToggleMaster(true)}
+              className="text-[11px] font-semibold text-primary hover:underline cursor-pointer"
+            >
+              Allow Permission
+            </button>
+          )}
         </div>
 
         <div className="bg-card/80 border border-border/40 p-4 rounded-2xl shadow-sm backdrop-blur-md space-y-4">
@@ -503,28 +524,36 @@ export default function MobileSettings() {
             <div className="flex items-start gap-3 min-w-0 flex-1">
               <Bell className="w-5 h-5 text-primary shrink-0 mt-0.5" />
               <div className="min-w-0 space-y-0.5">
-                <h3 className="text-sm font-bold text-foreground leading-snug">Native Notifications</h3>
+                <h3 className="text-sm font-bold text-foreground leading-snug">Notifications</h3>
                 <p className="text-xs text-muted-foreground/60 leading-relaxed">
-                  Enable device alerts for classes, downloads, and updates.
+                  {hasNotificationPermission === false
+                    ? "Permission not granted yet."
+                    : "Allow class and download alerts."}
                 </p>
               </div>
             </div>
 
             <ToggleSwitch
-              checked={notificationSettings.enabled}
+              checked={notificationSettings.enabled && hasNotificationPermission !== false}
               onChange={handleToggleMaster}
             />
           </div>
 
           {/* Class Reminders */}
-          <div className={`border-t border-border/15 pt-4 space-y-3 transition-opacity duration-200 ${!notificationSettings.enabled ? "opacity-40 pointer-events-none" : ""}`}>
+          <div
+            className={`border-t border-border/15 pt-4 space-y-3 transition-opacity duration-200 ${
+              !notificationSettings.enabled || hasNotificationPermission === false
+                ? "opacity-40 pointer-events-none"
+                : ""
+            }`}
+          >
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-start gap-3 min-w-0 flex-1">
                 <BellRing className="w-5 h-5 text-primary shrink-0 mt-0.5" />
                 <div className="min-w-0 space-y-0.5">
                   <h3 className="text-sm font-bold text-foreground leading-snug">Class Reminders</h3>
                   <p className="text-xs text-muted-foreground/60 leading-relaxed">
-                    Alert before each class starts with room and faculty.
+                    Simple alert with course, room, and start time.
                   </p>
                 </div>
               </div>
@@ -532,41 +561,54 @@ export default function MobileSettings() {
               <ToggleSwitch
                 checked={notificationSettings.classRemindersEnabled}
                 onChange={handleToggleClassReminders}
-                disabled={!notificationSettings.enabled}
+                disabled={!notificationSettings.enabled || hasNotificationPermission === false}
               />
             </div>
 
             {notificationSettings.classRemindersEnabled && (
-              <div className="ml-8 flex items-center justify-between gap-3 pt-1">
+              <div className="pl-8 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-1.5 min-w-0">
                   <Clock className="w-3.5 h-3.5 text-muted-foreground/60 shrink-0" />
-                  <span className="text-xs text-muted-foreground/70 font-medium">Lead Time</span>
+                  <span className="text-xs text-muted-foreground/70 font-medium">Remind before</span>
                 </div>
 
-                <DrawerSelect
-                  value={String(notificationSettings.classReminderLeadMins)}
-                  onValueChange={handleChangeLeadMins}
-                  disabled={!notificationSettings.enabled}
-                  title="Reminder Lead Time"
-                  triggerClassName="w-[125px] h-8 rounded-lg text-xs"
-                  options={[
-                    { value: "5", label: "5 mins before" },
-                    { value: "10", label: "10 mins before" },
-                    { value: "15", label: "15 mins before" },
-                  ]}
-                />
+                <div className="inline-flex items-center gap-1 p-0.5 rounded-lg bg-muted/40 border border-border/20">
+                  {[5, 10, 15].map((mins) => {
+                    const active = notificationSettings.classReminderLeadMins === mins;
+                    return (
+                      <button
+                        key={mins}
+                        type="button"
+                        onClick={() => handleChangeLeadMins(mins)}
+                        className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+                          active
+                            ? "bg-primary text-primary-foreground"
+                            : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        {mins}m
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             )}
           </div>
 
           {/* Download Alerts */}
-          <div className={`border-t border-border/15 pt-4 flex items-center justify-between gap-3 transition-opacity duration-200 ${!notificationSettings.enabled ? "opacity-40 pointer-events-none" : ""}`}>
+          <div
+            className={`border-t border-border/15 pt-4 flex items-center justify-between gap-3 transition-opacity duration-200 ${
+              !notificationSettings.enabled || hasNotificationPermission === false
+                ? "opacity-40 pointer-events-none"
+                : ""
+            }`}
+          >
             <div className="flex items-start gap-3 min-w-0 flex-1">
               <Download className="w-5 h-5 text-primary shrink-0 mt-0.5" />
               <div className="min-w-0 space-y-0.5">
                 <h3 className="text-sm font-bold text-foreground leading-snug">Download Alerts</h3>
                 <p className="text-xs text-muted-foreground/60 leading-relaxed">
-                  Notify when syllabus or calendar exports finish.
+                  Notify when exports or syllabus files finish.
                 </p>
               </div>
             </div>
@@ -574,19 +616,23 @@ export default function MobileSettings() {
             <ToggleSwitch
               checked={notificationSettings.downloadAlertsEnabled}
               onChange={handleToggleDownloadAlerts}
-              disabled={!notificationSettings.enabled}
+              disabled={!notificationSettings.enabled || hasNotificationPermission === false}
             />
           </div>
 
           {/* Test Notification Row */}
           <div className="border-t border-border/15 pt-3.5 flex items-center justify-between gap-3">
             <div className="min-w-0 flex-1">
-              <p className="text-[11px] text-muted-foreground/60 leading-relaxed">
-                Test OS notification delivery and permissions.
+              <p className="text-xs text-muted-foreground/60 leading-relaxed">
+                Send a sample class alert.
               </p>
               {testResult && (
-                <p className="text-[11px] text-primary mt-0.5 font-semibold">
-                  {testResult}
+                <p
+                  className={`text-[11px] mt-0.5 font-semibold ${
+                    testResult.isError ? "text-destructive" : "text-primary"
+                  }`}
+                >
+                  {testResult.text}
                 </p>
               )}
             </div>
@@ -600,7 +646,7 @@ export default function MobileSettings() {
               {isTestingNotification && (
                 <Loader2 className="w-3 h-3 animate-spin inline mr-1.5" />
               )}
-              Test Alert
+              Test
             </button>
           </div>
         </div>

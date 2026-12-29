@@ -1,151 +1,392 @@
-import { RecordsSkeleton } from "@/components/AcademicRecords";
 import { useState, useMemo } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { getCurrentAttendance, AttendanceRecord } from "@/lib/attendance";
 import { isNetworkError } from "@/lib/utils";
+import { useOfflineData } from "@/hooks/use-offline-data";
 import { ErrorDisplay } from "@/components/error-display";
 import { useOnlineStatus } from "@/hooks/use-online-status";
 import { OfflineDisplay } from "@/components/offline-display";
-import { Link, Outlet, useMatch } from "react-router-dom";
-import { useOfflineData } from "@/hooks/use-offline-data";
+import { Separator } from "@/components/ui/separator";
+import { Drawer, DrawerContent } from "@/components/ui/drawer";
+import { Outlet, useMatch, useNavigate } from "react-router-dom";
 import {
   UserCheck,
-  ArrowUpRight,
-  CheckCircle2,
   CalendarDays,
   User,
-  BookOpen,
+  School,
+  Hash,
+  LayoutGrid,
   TrendingUp,
+  GraduationCap,
+  ArrowRight,
   ChevronRight,
-  ShieldCheck,
+  X,
 } from "lucide-react";
+import { DrawerSelect } from "@/components/ui/drawer-select";
 
-function belowTarget(item: AttendanceRecord) {
-  return item.totalClasses > 0 && item.attendedClasses * 4 < item.totalClasses * 3;
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+function getPercentageColor(pct: number) {
+  return pct >= 75 ? "text-emerald-500" : "text-destructive";
 }
 
-function attendanceHint(item: AttendanceRecord, lab: boolean) {
-  const factor = lab ? 2 : 1;
-  const unit = (n: number) => (lab ? (n === 1 ? "lab" : "labs") : n === 1 ? "class" : "classes");
-  const margin = 4 * item.attendedClasses - 3 * item.totalClasses;
-  if (!item.totalClasses) return "No classes held yet";
-  if (margin < 0) {
-    const need = Math.ceil(-margin / factor);
-    return `Attend ${need} more ${unit(need)} to reach 75%`;
-  }
-  const canMiss = Math.floor(margin / (3 * factor));
-  if (canMiss) return `Can miss ${canMiss} ${unit(canMiss)}`;
-  const next = Math.ceil((3 * factor - margin) / factor);
-  return `Attend ${next} more ${unit(next)} to miss one`;
+function getCircleStrokeColor(pct: number) {
+  return pct >= 75 ? "stroke-emerald-500" : "stroke-destructive";
 }
 
-function AttendanceCard({ item }: { item: AttendanceRecord }) {
-  const lab = /lab/i.test(item.courseType);
-  const type = lab ? "Lab" : /theory/i.test(item.courseType) ? "Theory" : item.courseType;
-  const factor = lab ? 2 : 1;
-  const total = item.totalClasses / factor;
-  const below = belowTarget(item);
-  const unit = lab ? (total === 1 ? "lab" : "labs") : total === 1 ? "class" : "classes";
-  const Status = below ? ArrowUpRight : CheckCircle2;
-  const percentage = Math.round(item.attendancePercentage);
-  const statusColor = !total
-    ? "var(--muted-foreground)"
-    : below
-      ? "var(--danger-text)"
-      : "var(--success)";
-  const statusTextCls = !total
-    ? "text-muted-foreground"
-    : below
-      ? "text-danger-text"
-      : "text-success";
+function getBarBgColor(pct: number) {
+  return pct >= 75 ? "bg-emerald-500" : "bg-destructive";
+}
+
+function formatCourseType(type: string) {
+  const t = type.toLowerCase();
+  if (t.includes("embedded theory") || t.includes("theory")) return "Theory";
+  if (t.includes("embedded lab") || t.includes("lab")) return "Lab";
+  return type.trim();
+}
+
+// ─── Circular Progress for stats ──────────────────────────────────────────────
+function StatCircularProgress({
+  percentage,
+  size = 56,
+  strokeWidth = 5,
+  icon: Icon,
+}: {
+  percentage: number;
+  size?: number;
+  strokeWidth?: number;
+  icon: React.ElementType;
+}) {
+  const radius = (size - strokeWidth) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const offset = circumference - (Math.min(percentage, 100) / 100) * circumference;
 
   return (
-    <Link
-      to={`/dashboard/attendance/${item.classId}`}
-      state={{ record: item }}
-      className="group flex flex-col gap-4 min-w-0 break-words rounded-2xl liquid-glass text-card-foreground hover:ring-1 hover:ring-primary p-4 sm:p-5 text-sm tabular-nums transition-shadow"
-    >
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3.5">
-        <div className="min-w-0">
-          <div className="flex items-center flex-wrap gap-2 text-xs font-medium text-record-sub">
-            <strong className="text-record-ink font-bold tracking-wide">{item.courseCode}</strong>
-            {item.slot && <span>{item.slot}</span>}
-            <span className="px-2 py-0.5 rounded-lg bg-muted text-muted-foreground">{type}</span>
+    <div className="relative flex items-center justify-center shrink-0 select-none" style={{ width: size, height: size }}>
+      <svg width={size} height={size} className="-rotate-90 block">
+        <circle
+          className="text-muted/20 stroke-current"
+          strokeWidth={strokeWidth}
+          fill="transparent"
+          r={radius}
+          cx={size / 2}
+          cy={size / 2}
+        />
+        <circle
+          className={`${getCircleStrokeColor(percentage)} transition-all duration-700 ease-out`}
+          strokeWidth={strokeWidth}
+          strokeDasharray={circumference}
+          strokeDashoffset={offset}
+          strokeLinecap="round"
+          fill="transparent"
+          r={radius}
+          cx={size / 2}
+          cy={size / 2}
+        />
+      </svg>
+      <div className="absolute inset-0 flex items-center justify-center text-primary pointer-events-none">
+        <Icon className="w-5 h-5" />
+      </div>
+    </div>
+  );
+}
+
+// ─── Circular Progress for list rows ──────────────────────────────────────────
+function ListCircularProgress({ percentage, size = 48 }: { percentage: number; size?: number }) {
+  const radius = (size - 5) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const offset = circumference - (Math.min(percentage, 100) / 100) * circumference;
+
+  return (
+    <div className="relative flex items-center justify-center shrink-0" style={{ width: size, height: size }}>
+      <svg width={size} height={size} className="-rotate-90">
+        <circle className="text-muted/15 stroke-current" strokeWidth="3" fill="transparent" r={radius} cx={size / 2} cy={size / 2} />
+        <circle
+          className={`${getCircleStrokeColor(percentage)} transition-all duration-500`}
+          strokeWidth="3"
+          strokeDasharray={circumference}
+          strokeDashoffset={offset}
+          strokeLinecap="round"
+          fill="transparent"
+          r={radius}
+          cx={size / 2}
+          cy={size / 2}
+        />
+      </svg>
+      <span className="absolute text-xs font-extrabold text-foreground leading-none">{Math.round(percentage)}%</span>
+    </div>
+  );
+}
+
+// ─── Attendance Hint ──────────────────────────────────────────────────────────
+function AttendanceHint({ attended, total, courseType }: { attended: number; total: number; courseType?: string }) {
+  if (total === 0) {
+    return <span className="text-xs font-medium text-muted-foreground">No classes conducted yet</span>;
+  }
+  const isLab = courseType?.toLowerCase().includes("lab") ?? false;
+  const factor = isLab ? 2 : 1;
+  const unit = isLab ? "lab" : "class";
+  const unitPlural = isLab ? "labs" : "classes";
+
+  const rawNeed = 3 * total - 4 * attended;
+  const need = Math.ceil(rawNeed / factor);
+
+  const rawCanSkip = Math.floor((4 * attended - 3 * total) / 3);
+  const canSkip = Math.floor(rawCanSkip / factor);
+
+  if (need > 0) {
+    return (
+      <span className="text-xs font-semibold text-destructive">
+        ↑ {need} more {need === 1 ? unit : unitPlural} to reach 75%
+      </span>
+    );
+  }
+  if (canSkip === 0) {
+    const nextSkipNeed = isLab 
+      ? Math.ceil((3 * total - 4 * attended + 6) / 2)
+      : (3 * total - 4 * attended + 3);
+    return (
+      <span className="text-xs font-semibold text-emerald-500">
+        Can skip 1 after {nextSkipNeed} {nextSkipNeed === 1 ? unit : unitPlural}
+      </span>
+    );
+  }
+  return (
+    <span className="text-xs font-semibold text-emerald-500">
+      ↓ {canSkip} {canSkip === 1 ? unit : unitPlural} can skip
+    </span>
+  );
+}
+
+// ─── Skeleton ─────────────────────────────────────────────────────────────────
+function Sk({ className = "" }: { className?: string }) {
+  return <div className={`animate-pulse rounded bg-muted/50 ${className}`} />;
+}
+
+function AttendanceSkeleton() {
+  return (
+    <div className="space-y-6 px-2 py-4 animate-pulse">
+      <div className="flex items-start justify-between gap-4">
+        <div className="space-y-1.5">
+          <div className="flex items-center gap-2">
+            <Sk className="w-6 h-6 rounded" />
+            <Sk className="h-7 w-40" />
           </div>
-          <h2 className="text-balance font-bold text-base leading-snug tracking-tight my-1.5 text-card-foreground">
-            {item.courseTitle}
-          </h2>
-          {item.faculty?.name && (
-            <p className="flex items-center gap-1.5 text-xs text-record-sub font-medium">
-              <User className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">{item.faculty.name}</span>
-            </p>
-          )}
         </div>
-        <div className="relative grid place-items-center w-14 h-14 text-sm font-bold tracking-tight shrink-0">
-          <svg
-            viewBox="0 0 40 40"
-            fill="none"
-            aria-hidden="true"
-            className="absolute inset-0 w-full h-full -rotate-90"
-            strokeWidth={2.6}
-          >
-            <circle cx="20" cy="20" r="18" stroke="var(--divider)" />
-            <circle
-              cx="20"
-              cy="20"
-              r="18"
-              stroke={statusColor}
-              strokeLinecap={total && percentage ? "round" : "butt"}
-              pathLength="100"
-              strokeDasharray={`${total ? Math.min(100, Math.max(0, percentage)) : 0} 100`}
-            />
-          </svg>
-          {total ? `${percentage}%` : "—"}
+      </div>
+      <Sk className="h-28 w-full rounded" />
+      <div className="space-y-3 pt-2">
+        <Sk className="h-5 w-36" />
+        {[...Array(5)].map((_, i) => (
+          <Sk key={i} className="h-20 w-full rounded" />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function AttendanceRow({
+  item,
+  onSelect,
+}: {
+  item: AttendanceRecord;
+  onSelect: () => void;
+}) {
+  const pct = item.attendancePercentage;
+
+  return (
+    <button
+      onClick={onSelect}
+      className="w-full flex items-center gap-4 py-4 px-3 text-left border-none bg-transparent hover:bg-muted/5 active:bg-muted/15 rounded-md transition-all cursor-pointer"
+    >
+      {/* Left: Circular progress */}
+      <ListCircularProgress percentage={pct} size={48} />
+
+      {/* Middle: Spacious details column */}
+      <div className="flex-1 min-w-0 flex flex-col gap-1.5">
+        {/* First line: Course Code, Slot & Type */}
+        <div className="flex items-center gap-2 leading-none flex-wrap">
+          <span className="text-sm font-semibold tracking-wide text-foreground uppercase">
+            {item.courseCode}
+          </span>
+          <span className="text-xs font-semibold text-muted-foreground/60 font-mono leading-none">
+            ({item.slot})
+          </span>
         </div>
+
+        {/* Second line: Course Title */}
+        <p className="text-xs text-muted-foreground truncate leading-none">
+          {item.courseTitle}
+        </p>
       </div>
 
-      <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2.5 mt-auto border-t border-divider pt-3.5 text-xs text-muted-foreground">
-        <span>
-          <b className="text-card-foreground">
-            {item.attendedClasses / factor} / {total}
-          </b>{" "}
-          {unit}
-        </span>
-        <span className={`flex items-center gap-1 font-semibold justify-self-end text-right ${statusTextCls}`}>
-          {!!total && <Status className="w-3.5 h-3.5 shrink-0" />}
-          <span className="truncate">{attendanceHint(item, lab)}</span>
-        </span>
-        <ChevronRight className="w-4 h-4 shrink-0 group-hover:text-primary transition-colors" />
+      {/* Right: Attendance fraction details & Chevron */}
+      <div className="flex items-center gap-3 shrink-0">
+        <div className="text-right">
+          <p className="text-sm font-semibold text-foreground leading-none tabular-nums">
+            {item.courseType.toLowerCase().includes("lab") ? item.attendedClasses / 2 : item.attendedClasses}{" "}
+            <span className="text-muted-foreground/45 text-xs font-normal">
+              / {item.courseType.toLowerCase().includes("lab") ? item.totalClasses / 2 : item.totalClasses}
+            </span>
+          </p>
+          <div className="w-14 h-1 bg-muted/30 rounded-full overflow-hidden mt-1.5 ml-auto">
+            <div
+              className={`h-full rounded-full ${getBarBgColor(pct)}`}
+              style={{ width: `${Math.min(pct, 100)}%` }}
+            />
+          </div>
+        </div>
+        <ChevronRight className="w-5 h-5 text-muted-foreground/35 shrink-0" />
       </div>
-    </Link>
+    </button>
+  );
+}
+
+// ─── Detail Drawer Component ──────────────────────────────────────────────────
+function AttendanceDrawer({
+  item,
+  open,
+  onOpenChange,
+  onViewDetail,
+}: {
+  item: AttendanceRecord | null;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onViewDetail: () => void;
+}) {
+  if (!item) return null;
+
+  const pct = item.attendancePercentage;
+  const displayType = formatCourseType(item.courseType);
+
+  const details = [
+    { icon: Hash,          label: "Course Code",   value: item.courseCode },
+    { icon: LayoutGrid,    label: "Slot",          value: item.slot },
+    { icon: GraduationCap, label: "Course Type",   value: item.courseType },
+    { icon: User,          label: "Faculty",       value: item.faculty?.name ?? "—" },
+    { icon: School,        label: "School",        value: item.faculty?.school ?? "—" },
+  ];
+
+  return (
+    <Drawer open={open} onOpenChange={onOpenChange}>
+      <DrawerContent className="pb-8 max-h-[92vh]">
+        <div className="overflow-y-auto no-scrollbar px-6 space-y-6 pt-6">
+          
+          {/* Header Row */}
+          <div className="flex items-start justify-between gap-4">
+            <div className="flex items-center gap-4 flex-1 min-w-0">
+              <ListCircularProgress percentage={pct} size={54} />
+              <div className="flex-1 min-w-0 space-y-1">
+                <div className="flex items-center gap-1.5 leading-none flex-wrap text-xs text-muted-foreground/60">
+                  <span className="font-bold text-foreground uppercase tracking-wider">
+                    {item.courseCode}
+                  </span>
+                  <span>·</span>
+                  <span className="uppercase">
+                    {displayType}
+                  </span>
+                </div>
+                <h2 className="text-lg font-bold text-foreground leading-snug tracking-tight break-words">
+                  {item.courseTitle}
+                </h2>
+              </div>
+            </div>
+            
+            {/* Close Button */}
+            <button
+              onClick={() => onOpenChange(false)}
+              className="p-2 rounded-full bg-muted/40 hover:bg-muted/60 text-muted-foreground hover:text-foreground active:opacity-75 transition-all border-none cursor-pointer shrink-0"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+  
+          {/* Attendance Status block */}
+          <div className="space-y-3 pt-1">
+            <p className="text-[10px] font-bold text-muted-foreground/45 uppercase tracking-widest leading-none">
+              Attendance Status
+            </p>
+            
+            <div className="flex items-center gap-4">
+              <span className={`text-3xl font-extrabold leading-none ${getPercentageColor(pct)}`}>
+                {pct}%
+              </span>
+              <div className="h-2 flex-1 bg-muted/30 rounded-full overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all duration-700 ${getBarBgColor(pct)}`}
+                  style={{ width: `${Math.min(pct, 100)}%` }}
+                />
+              </div>
+            </div>
+  
+            <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground leading-snug pt-0.5 flex-wrap">
+              <div className="flex-1 min-w-0">
+                <AttendanceHint attended={item.attendedClasses} total={item.totalClasses} courseType={item.courseType} />
+              </div>
+              <span className="font-mono tabular-nums whitespace-nowrap shrink-0 text-right text-muted-foreground/75">
+                {item.courseType.toLowerCase().includes("lab") ? item.attendedClasses / 2 : item.attendedClasses} /{" "}
+                {item.courseType.toLowerCase().includes("lab") ? item.totalClasses / 2 : item.totalClasses}{" "}
+                {item.courseType.toLowerCase().includes("lab") ? "labs" : "classes"}
+              </span>
+            </div>
+  
+            {/* View Full Details button */}
+            <button
+              onClick={onViewDetail}
+              className="w-full flex items-center justify-between mt-3 px-4 py-3 rounded-md bg-muted/10 text-xs font-bold text-foreground hover:bg-muted/15 active:opacity-85 transition-all cursor-pointer border border-border/10"
+            >
+              <span>View Detailed Session Log</span>
+              <ArrowRight className="w-4 h-4 text-primary" />
+            </button>
+          </div>
+  
+          {/* Course Information Details */}
+          <div className="space-y-3 pt-1">
+            <p className="text-[10px] font-bold text-muted-foreground/45 uppercase tracking-widest leading-none">
+              Course Information
+            </p>
+ 
+            <div className="divide-y divide-border/10 border-y border-border/10">
+              {details.map(({ icon: Icon, label, value }) => (
+                <div key={label} className="flex items-start justify-between gap-4 py-3">
+                  <div className="flex items-center gap-2 pt-0.5 shrink-0">
+                    <Icon className="w-3.5 h-3.5 text-muted-foreground/40 shrink-0" />
+                    <span className="text-[10px] font-bold text-muted-foreground/45 uppercase tracking-wider leading-none">{label}</span>
+                  </div>
+                  <span className="text-sm font-semibold text-foreground text-right break-words min-w-0 max-w-[65%]">{value || "—"}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+ 
+        </div>
+      </DrawerContent>
+    </Drawer>
   );
 }
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
 export default function AttendancePage() {
   const { isLoggedIn, loading: authLoading } = useAuth();
+  const navigate = useNavigate();
   const isDetailRoute = useMatch("/dashboard/attendance/:classId");
   const isOnline = useOnlineStatus();
 
-  const {
-    data: attendanceRaw,
-    loading,
-    error,
-    retry,
-  } = useOfflineData<AttendanceRecord[]>({
+  const { data: rawData, loading, error, retry: load } = useOfflineData<AttendanceRecord[]>({
     cacheKey: "deskly::cache::attendance",
     fetcher: async () => {
       const res = await getCurrentAttendance();
       if (res.success && res.semesterId) {
-        localStorage.setItem("deskly::cache::attendance_semester", res.semesterId);
+        try {
+          localStorage.setItem("deskly::cache::attendance_semester", res.semesterId);
+        } catch {}
       }
       return res;
     },
     enabled: isLoggedIn && !authLoading,
   });
+  const attendance = rawData || [];
 
-  const attendance = useMemo(() => attendanceRaw || [], [attendanceRaw]);
+  const [selected, setSelected] = useState<AttendanceRecord | null>(null);
   const [filterType, setFilterType] = useState("all");
 
   const stats = useMemo(() => {
@@ -164,7 +405,6 @@ export default function AttendancePage() {
   }, [attendance]);
 
   const filteredAttendance = useMemo(() => {
-    if (filterType === "below") return attendance.filter(belowTarget);
     if (filterType === "theory") {
       return attendance.filter((item) => {
         const t = item.courseType.toLowerCase();
@@ -181,152 +421,143 @@ export default function AttendancePage() {
     return <Outlet />;
   }
 
-  const showOffline =
-    attendance.length === 0 && (isOnline === false || isNetworkError(error, isOnline));
+  const showOffline = !rawData && !loading && (isOnline === false || isNetworkError(error, isOnline));
 
   if (showOffline) {
-    return <OfflineDisplay onRetry={retry} />;
+    return <OfflineDisplay onRetry={load} />;
   }
 
-  if (authLoading || (loading && attendance.length === 0)) {
-    return <RecordsSkeleton page="attendance" metrics={4} />;
+  if (authLoading || (loading && !rawData)) {
+    return <AttendanceSkeleton />;
   }
 
-  if (error && attendance.length === 0) {
+  if (error && !rawData) {
     return (
       <div className="flex h-full items-center justify-center">
-        <ErrorDisplay message={error} onRetry={retry} />
+        <ErrorDisplay message={error} onRetry={load} />
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col gap-4 min-w-0">
+    <div className="w-full space-y-6 px-2 py-4 select-none relative">
+      
+      {/* Error banner */}
       {error && !isNetworkError(error, isOnline) && (
-        <div className="flex items-center justify-between gap-4 px-4 py-3 bg-destructive/10 border border-destructive/20 text-danger-text rounded-xl">
+        <div className="flex items-center justify-between gap-4 px-4 py-3 bg-destructive/10 border border-destructive/20 text-destructive rounded-lg">
           <p className="text-xs font-semibold truncate">Sync failed — {error}</p>
-          <button
-            type="button"
-            onClick={retry}
-            className="text-xs font-bold uppercase tracking-wider shrink-0 border-0 bg-transparent text-danger-text cursor-pointer hover:underline"
-          >
+          <button onClick={load} className="text-xs font-bold uppercase tracking-wider shrink-0 border-0 bg-transparent text-destructive cursor-pointer">
             Retry
           </button>
         </div>
       )}
 
-      <div className="flex items-center justify-between flex-wrap gap-3">
-        <h1 className="text-2xl sm:text-3xl font-bold leading-tight tracking-tight text-foreground">
-          My Attendance
+      {/* Header */}
+      <header className="flex items-center gap-2 pb-1">
+        <UserCheck className="w-6 h-6 text-primary shrink-0" />
+        <h1 className="text-xl font-bold tracking-tight text-foreground leading-none">
+          Attendance
         </h1>
-        <div
-          className="inline-flex items-center flex-wrap gap-1 p-1.5 rounded-full liquid-glass text-muted-foreground text-xs font-semibold"
-          role="group"
-          aria-label="Filter courses"
-        >
-          {[
-            ["all", "All"],
-            ["theory", "Theory"],
-            ["lab", "Lab"],
-            ["below", "Below 75%"],
-          ].map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              aria-pressed={filterType === id}
-              onClick={() => setFilterType(id)}
-              className={`px-4 py-2 rounded-full transition-colors cursor-pointer ${
-                filterType === id
-                  ? "bg-record-fill text-primary-foreground"
-                  : "hover:bg-hover-surface hover:text-card-foreground"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
+      </header>
+
+      {/* Stats Card (Clean borderless overview layout) */}
+      <div className="py-2 grid grid-cols-[1fr_auto_1fr] items-center gap-3">
+        
+        {/* Left Stat - Attendance % */}
+        <div className="flex items-center justify-center gap-3 min-w-0">
+          <StatCircularProgress percentage={stats.overallPercentage} icon={TrendingUp} size={56} strokeWidth={5} />
+          <div className="flex flex-col items-center justify-center text-center min-w-0 flex-1">
+            <div className="flex items-baseline justify-center gap-0.5 min-w-0">
+              <span className="text-2xl font-black tracking-tight text-foreground tabular-nums leading-none">
+                {stats.overallPercentage}
+              </span>
+              <span className="text-sm font-bold text-foreground leading-none">%</span>
+            </div>
+            <span className="text-[10px] font-bold text-muted-foreground/45 uppercase tracking-wider mt-1.5 whitespace-nowrap">
+              Attendance
+            </span>
+          </div>
         </div>
+
+        {/* Vertical Separator Line */}
+        <Separator orientation="vertical" className="h-10 bg-border/10 shrink-0 self-center" />
+
+        {/* Right Stat - Classes Attended */}
+        <div className="flex items-center justify-center gap-3 min-w-0">
+          <StatCircularProgress percentage={Math.round((stats.totalAttended / (stats.totalClasses || 1)) * 100)} icon={CalendarDays} size={56} strokeWidth={5} />
+          <div className="flex flex-col items-center justify-center text-center min-w-0 flex-1">
+            <div className="flex items-baseline justify-center gap-1 min-w-0">
+              <span className="text-2xl font-black tracking-tight text-foreground tabular-nums leading-none">
+                {stats.totalAttended}
+              </span>
+              <span className="text-xs font-semibold text-muted-foreground/60 tabular-nums leading-none">
+                / {stats.totalClasses}
+              </span>
+            </div>
+            <span className="text-[10px] font-bold text-muted-foreground/45 uppercase tracking-wider mt-1.5 whitespace-nowrap">
+              Attended
+            </span>
+          </div>
+        </div>
+
       </div>
+      
+      <Separator className="bg-border/10" />
 
-      <dl
-        className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4"
-        aria-label="Semester attendance"
-      >
-        <div className="flex items-center justify-between flex-wrap gap-2 p-4 sm:p-5 rounded-2xl bg-tone-1">
-          <dt className="flex items-center gap-2 text-xs sm:text-sm font-semibold text-foreground">
-            <BookOpen className="w-4 h-4 shrink-0" />
-            Courses
-          </dt>
-          <dd className="text-2xl sm:text-3xl font-bold leading-none tracking-tight tabular-nums">
-            {stats.totalCourses}
-          </dd>
-        </div>
-        <div className="flex items-center justify-between flex-wrap gap-2 p-4 sm:p-5 rounded-2xl bg-tone-2">
-          <dt className="flex items-center gap-2 text-xs sm:text-sm font-semibold text-foreground">
-            <CalendarDays className="w-4 h-4 shrink-0" />
-            Attended
-          </dt>
-          <dd className="text-2xl sm:text-3xl font-bold leading-none tracking-tight tabular-nums">
-            {stats.totalAttended}
-            <small className="text-sm text-record-sub font-medium"> / {stats.totalClasses}</small>
-          </dd>
-        </div>
-        <div className="flex items-center justify-between flex-wrap gap-2 p-4 sm:p-5 rounded-2xl bg-tone-3">
-          <dt className="flex items-center gap-2 text-xs sm:text-sm font-semibold text-foreground">
-            <TrendingUp className="w-4 h-4 shrink-0" />
-            Overall
-          </dt>
-          <dd
-            className={`text-2xl sm:text-3xl font-bold leading-none tracking-tight tabular-nums ${
-              !stats.totalClasses
-                ? ""
-                : stats.totalAttended * 4 >= stats.totalClasses * 3
-                  ? "text-success"
-                  : "text-danger-text"
-            }`}
-          >
-            {stats.totalClasses ? `${stats.overallPercentage}%` : "—"}
-          </dd>
-        </div>
-        <div className="flex items-center justify-between flex-wrap gap-2 p-4 sm:p-5 rounded-2xl bg-tone-4">
-          <dt className="flex items-center gap-2 text-xs sm:text-sm font-semibold text-foreground">
-            <ShieldCheck className="w-4 h-4 shrink-0" />
-            Required
-          </dt>
-          <dd className="text-2xl sm:text-3xl font-bold leading-none tracking-tight tabular-nums">
-            75%
-          </dd>
-        </div>
-      </dl>
+      {/* Course List Section */}
+      <section className="space-y-4 pt-1">
+        <div className="flex items-center justify-between gap-4 pb-1">
+          <div className="space-y-0.5">
+            <h2 className="text-xs font-bold text-primary uppercase tracking-widest leading-none">
+              Course Attendance
+            </h2>
+            <p className="text-xs text-muted-foreground/60 font-semibold">{filteredAttendance.length} courses</p>
+          </div>
 
-      <section aria-label="Course attendance" aria-live="polite">
-        {filteredAttendance.length ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-            {filteredAttendance.map((item) => (
-              <AttendanceCard key={item.classId} item={item} />
-            ))}
+          <DrawerSelect
+            value={filterType}
+            onValueChange={setFilterType}
+            title="Filter Courses"
+            triggerClassName="h-8 px-3 text-xs font-bold"
+            options={[
+              { value: "all", label: "All Courses" },
+              { value: "theory", label: "Theory Only" },
+              { value: "lab", label: "Lab Only" },
+            ]}
+          />
+        </div>
+
+        {filteredAttendance.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-16 gap-3 text-center">
+            <UserCheck className="w-8 h-8 text-muted-foreground/20" />
+            <p className="text-sm font-semibold text-foreground leading-none">No records found</p>
+            <p className="text-xs text-muted-foreground">Check filter settings or reload.</p>
           </div>
         ) : (
-          <div className="rounded-2xl liquid-glass text-card-foreground p-8 flex flex-col items-center gap-3 text-center">
-            <UserCheck className="w-6 h-6 text-muted-foreground" />
-            <p className="text-sm text-muted-foreground">
-              {!attendance.length
-                ? "No attendance records yet."
-                : filterType === "below"
-                  ? "No courses below 75%."
-                  : "No courses match this filter."}
-            </p>
-            {filterType !== "all" && (
-              <button
-                type="button"
-                className="text-sm text-primary font-semibold hover:underline cursor-pointer"
-                onClick={() => setFilterType("all")}
-              >
-                Show all courses
-              </button>
-            )}
+          <div className="flex flex-col divide-y divide-border/10">
+            {filteredAttendance.map((item, idx) => (
+              <AttendanceRow
+                key={`${item.classId}-${idx}`}
+                item={item}
+                onSelect={() => setSelected(item)}
+              />
+            ))}
           </div>
         )}
       </section>
+
+      {/* Detail Drawer */}
+      {selected && (
+        <AttendanceDrawer
+          open={!!selected}
+          onOpenChange={(o) => !o && setSelected(null)}
+          item={selected}
+          onViewDetail={() => {
+            setSelected(null);
+            navigate(`/dashboard/attendance/${selected.classId}`, { state: { record: selected } });
+          }}
+        />
+      )}
     </div>
   );
 }

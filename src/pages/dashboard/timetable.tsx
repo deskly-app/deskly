@@ -1,243 +1,665 @@
-import { useEffect, useState } from "react";
-import { addDays, format, startOfWeek } from "date-fns";
-import { Check, Clock, MapPin, User } from "lucide-react";
+import { useState, useEffect, useMemo } from "react";
+import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
-import { useOfflineData } from "@/hooks/use-offline-data";
-import { getTimetableWeekly, type ScheduleEntry, type WeeklySchedule } from "@/lib/features";
-import { getCurrentAttendance, type AttendanceRecord } from "@/lib/attendance";
+import { invoke } from "@tauri-apps/api/core";
+import { useOnlineStatus } from "@/hooks/use-online-status";
+import { OfflineDisplay } from "@/components/offline-display";
 import { ErrorDisplay } from "@/components/error-display";
-import { AcademicListSkeleton } from "@/components/AcademicRecords";
-import { DesktopSkeleton } from "@/components/DesktopSkeleton";
-import CalendarExportPopover from "@/components/calendar-export-popover";
+import { isNetworkError } from "@/lib/utils";
+import { useOfflineData } from "@/hooks/use-offline-data";
 import SingleCourseExportModal from "@/components/single-course-export-modal";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Separator } from "@/components/ui/separator";
+import { Drawer, DrawerContent } from "@/components/ui/drawer";
+import {
+  Clock,
+  Calendar,
+  User,
+  MapPin,
 
-const days = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"] as const;
+  Hash,
+  LayoutGrid,
+  ChevronRight,
+  X,
+} from "lucide-react";
 
-function minutes(value: string) {
-  const match = value.trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?/i);
-  if (!match) return NaN;
-  const hour = Number(match[1]);
-  const period = match[3]?.toUpperCase();
-  return (period ? hour % 12 + (period === "PM" ? 12 : 0) : hour) * 60 + Number(match[2]);
+// ─── Types ────────────────────────────────────────────────────────────────────
+
+interface ScheduleEntry {
+  day: string;
+  startTime: string;
+  endTime: string;
+  courseCode: string;
+  courseTitle: string;
+  courseType: string;
+  slot: string;
+  venue: string;
+  faculty: string;
 }
 
-function isLab(entry: ScheduleEntry) {
-  return /lab/i.test(entry.courseType) || /^L\d/i.test(entry.slot);
+interface WeeklySchedule {
+  monday: ScheduleEntry[];
+  tuesday: ScheduleEntry[];
+  wednesday: ScheduleEntry[];
+  thursday: ScheduleEntry[];
+  friday: ScheduleEntry[];
+  saturday: ScheduleEntry[];
+  sunday: ScheduleEntry[];
 }
 
-function summarize(entries: ScheduleEntry[]) {
-  const labs = entries.filter(isLab).length;
-  const duration = entries.reduce((sum, entry) => {
-    const diff = minutes(entry.endTime) - minutes(entry.startTime);
-    return sum + (diff > 0 ? diff : 0);
-  }, 0);
-  const hours = Math.floor(duration / 60);
-  return {
-    total: entries.length, labs, theory: entries.length - labs,
-    duration: [hours && `${hours}h`, duration % 60 && `${duration % 60}m`].filter(Boolean).join(" ") || "0m",
-  };
+interface ApiResult<T> {
+  success: boolean;
+  data?: T;
+  error?: string;
+  [key: string]: unknown;
 }
 
-function ClassAttendance({ record }: { record: AttendanceRecord }) {
-  const { attendedClasses, totalClasses, attendancePercentage } = record;
-  const margin = 4 * attendedClasses - 3 * totalClasses;
-  const canMiss = Math.floor(margin / 3);
-  const slots = margin < 0 ? -margin : canMiss;
-  const hint = slots ? ` · ${margin < 0 ? "Attend" : "Can miss"} ${slots}${margin < 0 ? " more" : ""} ${slots === 1 ? "slot" : "slots"}` : "";
+interface AttendanceFaculty {
+  id: string;
+  name: string;
+  school: string;
+}
+
+interface AttendanceRecord {
+  slNo: number;
+  classId: string;
+  courseCode: string;
+  courseTitle: string;
+  courseType: string;
+  slot: string;
+  faculty: AttendanceFaculty;
+  attendanceType: string;
+  attendedClasses: number;
+  totalClasses: number;
+  attendancePercentage: number;
+  status: string;
+}
+
+interface AttendanceResponse {
+  success: boolean;
+  data?: AttendanceRecord[];
+  semesterId?: string;
+  error?: string;
+  [key: string]: unknown;
+}
+
+const EMPTY: WeeklySchedule = {
+  monday: [],
+  tuesday: [],
+  wednesday: [],
+  thursday: [],
+  friday: [],
+  saturday: [],
+  sunday: [],
+};
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
+function todayIdx(): number {
+  const d = new Date().getDay();
+  return d === 0 ? 6 : d - 1;
+}
+
+function getPercentageColor(pct: number) {
+  if (pct >= 75) return "text-emerald-500";
+  return "text-destructive";
+}
+
+function getCircleStrokeColor(pct: number) {
+  if (pct >= 75) return "stroke-emerald-500";
+  return "stroke-destructive";
+}
+
+function getBarBgColor(pct: number) {
+  if (pct >= 75) return "bg-emerald-500";
+  return "bg-destructive";
+}
+
+// ─── Attendance Hint ──────────────────────────────────────────────────────────
+
+function AttendanceHint({ attended, total, courseType }: { attended: number; total: number; courseType?: string }) {
+  if (total === 0) {
+    return <span className="text-xs font-medium text-muted-foreground">No classes conducted yet</span>;
+  }
+  const isLab = courseType?.toLowerCase().includes("lab") ?? false;
+  const factor = isLab ? 2 : 1;
+  const unit = isLab ? "lab" : "class";
+  const unitPlural = isLab ? "labs" : "classes";
+
+  const rawNeed = 3 * total - 4 * attended;
+  const need = Math.ceil(rawNeed / factor);
+
+  const rawCanSkip = Math.floor((4 * attended - 3 * total) / 3);
+  const canSkip = Math.floor(rawCanSkip / factor);
+
+  if (need > 0) {
+    return (
+      <span className="text-xs font-medium text-destructive">
+        Attend {need} more {need === 1 ? unit : unitPlural} to reach 75%
+      </span>
+    );
+  }
+  if (canSkip === 0) {
+    const nextSkipNeed = isLab 
+      ? Math.ceil((3 * total - 4 * attended + 6) / 2)
+      : (3 * total - 4 * attended + 3);
+    return (
+      <span className="text-xs font-medium text-emerald-500">
+        Can skip 1 if you attend {nextSkipNeed} more {nextSkipNeed === 1 ? unit : unitPlural}
+      </span>
+    );
+  }
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-medium pt-3 border-t border-divider lg:pt-0 lg:border-0">
-      <span>Attendance <b>{attendedClasses} / {totalClasses}</b></span>
-      {!!totalClasses && (
-        <strong className={margin < 0 ? "text-danger-text" : "text-success"}>
-          {attendancePercentage}%{hint}
-        </strong>
-      )}
-      <progress
-        aria-label="Attendance"
-        max={100}
-        value={attendancePercentage}
-        className={`desk-progress block w-full h-1.5 rounded-full bg-divider ${margin < 0 ? "text-destructive" : "text-success"}`}
-      />
+    <span className="text-xs font-medium text-emerald-500">
+      Can skip {canSkip} more {canSkip === 1 ? unit : unitPlural}
+    </span>
+  );
+}
+
+// ─── Circular Progress ────────────────────────────────────────────────────────
+
+function ListCircularProgress({ percentage, size = 46 }: { percentage: number; size?: number }) {
+  const radius = (size - 5) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const offset = circumference - (Math.min(percentage, 100) / 100) * circumference;
+
+  return (
+    <div className="relative flex items-center justify-center shrink-0" style={{ width: size, height: size }}>
+      <svg width={size} height={size} className="-rotate-90">
+        <circle className="text-muted/15 stroke-current" strokeWidth="3" fill="transparent" r={radius} cx={size / 2} cy={size / 2} />
+        <circle
+          className={`${getCircleStrokeColor(percentage)} transition-all duration-500`}
+          strokeWidth="3"
+          strokeDasharray={circumference}
+          strokeDashoffset={offset}
+          strokeLinecap="round"
+          fill="transparent"
+          r={radius}
+          cx={size / 2}
+          cy={size / 2}
+        />
+      </svg>
+      <span className="absolute text-xs font-semibold text-foreground leading-none">{Math.round(percentage)}%</span>
     </div>
   );
 }
 
-export default function TimetablePage() {
-  const { isLoggedIn, loading: authLoading } = useAuth();
-  const enabled = isLoggedIn && !authLoading;
-  const timetable = useOfflineData<WeeklySchedule>({
-    cacheKey: "deskly::cache::timetable",
-    fetcher: () => getTimetableWeekly(),
-    enabled,
-    isEmpty: value => Object.values(value).every(entries => !entries.length),
-  });
-  const attendance = useOfflineData<AttendanceRecord[]>({
-    cacheKey: "deskly::cache::timetable_attendance",
-    fetcher: getCurrentAttendance,
-    enabled,
-  });
-  const [now, setNow] = useState(() => new Date());
-  const [picked, setPicked] = useState<number>();
-  useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), 15000);
-    return () => clearInterval(timer);
-  }, []);
+function EmptyCircularProgress() {
+  return (
+    <div className="w-[46px] h-[46px] rounded-full bg-muted/10 flex items-center justify-center text-muted-foreground shrink-0 border border-border/5">
+      <Calendar className="w-5 h-5 text-muted-foreground/60" />
+    </div>
+  );
+}
 
-  const schedule = timetable.data;
-  const empty = !schedule || days.every(day => !schedule[day]?.length);
-  if (authLoading || (timetable.loading && empty)) return <AcademicListSkeleton page="timetable" />;
-  if (timetable.error && empty) return <ErrorDisplay message={timetable.error} onRetry={timetable.retry} />;
+// ─── Skeleton ─────────────────────────────────────────────────────────────────
 
-  const monday = startOfWeek(now, { weekStartsOn: 1 });
-  const today = (now.getDay() + 6) % 7;
-  const selected = picked ?? today;
-  const date = addDays(monday, selected);
-  const week = days.map(day => [...(schedule?.[day] ?? [])].sort((a, b) => minutes(a.startTime) - minutes(b.startTime)));
-  const entries = week[selected];
-  const daily = summarize(entries);
-  const totals = summarize(week.flat());
-  const time = now.getHours() * 60 + now.getMinutes();
-  const next = week[today].find(entry => minutes(entry.startTime) > time);
-  const current = week[today].find(entry => minutes(entry.startTime) <= time && minutes(entry.endTime) > time);
-  const focus = current ?? next;
+function TimetableSkeleton() {
+  return (
+    <div className="space-y-6 px-2 py-4 animate-pulse font-saira">
+      {/* Header: title + refresh */}
+      <div className="flex items-start justify-between gap-4">
+        <div className="space-y-1.5">
+          <div className="flex items-center gap-2">
+            <Skeleton className="w-6 h-6 rounded-md" />
+            <Skeleton className="h-7 w-36" />
+          </div>
+          <Skeleton className="h-3.5 w-32" />
+        </div>
+        <Skeleton className="h-5 w-5 rounded-full shrink-0" />
+      </div>
+
+      {/* Day chip strip: 7 columns */}
+      <div className="grid grid-cols-7 gap-2">
+        {[...Array(7)].map((_, i) => (
+          <Skeleton key={i} className="h-14 rounded-md" />
+        ))}
+      </div>
+
+      <Separator />
+
+      {/* Active day info: class count */}
+      <div className="flex items-center justify-between">
+        <div className="space-y-1.5">
+          <Skeleton className="h-4 w-28" />
+          <Skeleton className="h-3 w-16" />
+        </div>
+        <Skeleton className="h-5 w-20 rounded-full" />
+      </div>
+
+      {/* Class rows: circle + slot chip + code/title + time + venue */}
+      <div className="divide-y divide-border/10">
+        {[...Array(5)].map((_, i) => (
+          <div key={i} className="flex items-center gap-4 py-4">
+            <Skeleton className="w-[46px] h-[46px] rounded-full shrink-0" />
+            <div className="flex-1 min-w-0 space-y-2">
+              <div className="flex items-center gap-2">
+                <Skeleton className="h-3.5 w-8 rounded" />
+                <Skeleton className="h-3.5 w-24" />
+                <Skeleton className="h-4 w-12 rounded ml-auto" />
+              </div>
+              <Skeleton className="h-3 w-full max-w-[180px]" />
+              <div className="flex items-center gap-3">
+                <Skeleton className="h-3 w-24" />
+                <Skeleton className="h-3 w-20" />
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ─── Detail Drawer Component ──────────────────────────────────────────────────
+
+function TimetableDrawer({
+  item,
+  open,
+  onOpenChange,
+  attendanceRecord,
+  dayDate,
+}: {
+  item: ScheduleEntry | null;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  attendanceRecord: AttendanceRecord | undefined;
+  dayDate: Date;
+}) {
+  if (!item) return null;
+
+  const hasAtt = !!attendanceRecord;
+  const pct = attendanceRecord ? attendanceRecord.attendancePercentage : 0;
+  const displayType = item.courseType.toLowerCase().includes("lab") ? "Lab Only" : "Theory Only";
+
+  const details = [
+    { icon: Hash,          label: "Course Code",  value: item.courseCode },
+    { icon: LayoutGrid,    label: "Slot",         value: item.slot },
+    { icon: Clock,         label: "Class Time",   value: `${item.startTime} - ${item.endTime}` },
+    { icon: MapPin,        label: "Venue / Room", value: item.venue || "TBA" },
+    { icon: User,          label: "Faculty",      value: item.faculty || "TBA" },
+  ];
 
   return (
-    <div className="flex flex-col gap-4 min-w-0">
-      <div className="flex items-center justify-between flex-wrap gap-3">
-        <div className="min-w-0">
-          <h1 className="text-2xl sm:text-3xl font-bold leading-tight tracking-tight text-foreground">My Timetable</h1>
-          <p className="text-xs sm:text-sm text-record-sub mt-1">{format(date, "EEEE, d MMMM yyyy")}</p>
+    <Drawer open={open} onOpenChange={onOpenChange}>
+      <DrawerContent className="pb-8 font-saira max-h-[92vh]">
+        <div className="overflow-y-auto no-scrollbar px-6 space-y-7 pt-5">
+          
+          {/* Header Row */}
+          <div className="flex items-start justify-between gap-4">
+            <div className="flex-1 min-w-0 space-y-1">
+              <div className="flex items-center gap-2 leading-none flex-wrap">
+                <span className="text-xs font-bold tracking-wider text-primary uppercase">
+                  {item.courseCode}
+                </span>
+                <span className="text-xs font-medium text-muted-foreground/60">
+                  ({displayType})
+                </span>
+              </div>
+              <h2 className="text-xl font-bold text-foreground leading-snug tracking-tight break-words">
+                {item.courseTitle}
+              </h2>
+            </div>
+            
+            {/* Close Button */}
+            <button
+              onClick={() => onOpenChange(false)}
+              className="p-2 rounded-full bg-muted/40 hover:bg-muted/60 text-muted-foreground hover:text-foreground active:opacity-75 transition-all border-none cursor-pointer shrink-0"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          {/* Attendance Status block */}
+          {hasAtt && (
+            <div className="space-y-3 pt-2">
+              <p className="text-xs font-bold tracking-widest text-muted-foreground/50 uppercase leading-none">
+                Attendance Status
+              </p>
+              
+              <div className="flex items-center gap-4">
+                <span className={`text-3xl font-extrabold leading-none ${getPercentageColor(pct)}`}>
+                  {pct}%
+                </span>
+                <div className="h-2.5 flex-1 bg-muted/30 rounded-full overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all duration-700 ${getBarBgColor(pct)}`}
+                    style={{ width: `${Math.min(pct, 100)}%` }}
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground leading-snug pt-0.5 flex-wrap">
+                <div className="flex-1 min-w-0">
+                  <AttendanceHint attended={attendanceRecord.attendedClasses} total={attendanceRecord.totalClasses} courseType={item.courseType} />
+                </div>
+                <span className="font-mono tabular-nums whitespace-nowrap shrink-0 text-right text-muted-foreground/75">
+                  {item.courseType.toLowerCase().includes("lab") ? attendanceRecord.attendedClasses / 2 : attendanceRecord.attendedClasses} /{" "}
+                  {item.courseType.toLowerCase().includes("lab") ? attendanceRecord.totalClasses / 2 : attendanceRecord.totalClasses}
+                </span>
+              </div>
+            </div>
+          )}
+
+          {/* Course Details List */}
+          <div className="space-y-3 pt-1">
+            <p className="text-xs font-bold tracking-widest text-muted-foreground/50 uppercase leading-none">
+              Class Schedule Details
+            </p>
+
+            <div className="divide-y divide-border/15 border-t border-b border-border/15">
+              {details.map(({ icon: Icon, label, value }) => (
+                <div key={label} className="flex items-start justify-between gap-4 py-3">
+                  <div className="flex items-center gap-2.5 shrink-0 pt-0.5">
+                    <Icon className="w-4 h-4 text-muted-foreground/40 shrink-0" />
+                    <span className="text-xs font-semibold text-muted-foreground/60 uppercase tracking-wide leading-none">{label}</span>
+                  </div>
+                  <span className="text-sm font-semibold text-foreground text-right break-words min-w-0 max-w-[65%]">{value || "—"}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Action: Export Modal inside the drawer */}
+          <div className="pt-2">
+            <SingleCourseExportModal entry={item} dayDate={dayDate} fullWidth />
+          </div>
+
         </div>
-        {schedule && !empty && (
-          <CalendarExportPopover
-            schedule={schedule}
-            weekStartDate={monday}
-            className="bg-card text-card-foreground border-0 rounded-2xl px-4 py-2.5 h-auto font-semibold shadow-xs hover:bg-hover-surface"
-          />
-        )}
+      </DrawerContent>
+    </Drawer>
+  );
+}
+
+// ─── Page Component ───────────────────────────────────────────────────────────
+
+export default function TimetablePage() {
+  const navigate = useNavigate();
+  const { isLoggedIn, loading: authLoading } = useAuth();
+  const isOnline = useOnlineStatus();
+
+  const [selectedDay, setSelectedDay] = useState(() => todayIdx());
+  const [weekStart] = useState<Date>(() => {
+    const n = new Date(),
+      d = n.getDay();
+    const mon = new Date(n.setDate(n.getDate() - d + (d === 0 ? -6 : 1)));
+    mon.setHours(0, 0, 0, 0);
+    return mon;
+  });
+
+  const {
+    data: scheduleData,
+    loading: scheduleLoading,
+    error: scheduleError,
+    retry: loadSchedule
+  } = useOfflineData<WeeklySchedule>({
+    cacheKey: "deskly::cache::timetable",
+    fetcher: () => invoke<ApiResult<WeeklySchedule>>("timetable_get_weekly", { semesterSubId: null }),
+    enabled: isLoggedIn && !authLoading,
+    isEmpty: (val) => Object.values(val).every((arr) => Array.isArray(arr) && arr.length === 0),
+  });
+
+  const {
+    data: attendanceData,
+    loading: attendanceLoading,
+    error: attendanceError,
+    retry: loadAttendance
+  } = useOfflineData<AttendanceRecord[]>({
+    cacheKey: "deskly::cache::timetable_attendance",
+    fetcher: () => invoke<AttendanceResponse>("attendance_get_current").catch(() => ({ success: false } as AttendanceResponse)),
+    enabled: isLoggedIn && !authLoading,
+  });
+
+  const schedule = scheduleData || EMPTY;
+  const attendance = attendanceData || [];
+  const loading = scheduleLoading || attendanceLoading;
+  const error = scheduleError || attendanceError;
+  const [selected, setSelected] = useState<ScheduleEntry | null>(null);
+
+  const load = () => {
+    loadSchedule();
+    loadAttendance();
+  };
+
+  useEffect(() => {
+    if (!authLoading && !isLoggedIn) navigate("/");
+  }, [isLoggedIn, authLoading, navigate]);
+
+
+
+  const DAY_KEYS: (keyof WeeklySchedule)[] = [
+    "monday",
+    "tuesday",
+    "wednesday",
+    "thursday",
+    "friday",
+    "saturday",
+    "sunday",
+  ];
+  const DAY_SHORT = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"];
+  const DAY_FULL = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+
+  const weekDays = useMemo(() => {
+    return DAY_SHORT.map((name, i) => {
+      const d = new Date(weekStart);
+      d.setDate(weekStart.getDate() + i);
+      return {
+        name,
+        full: DAY_FULL[i],
+        num: d.getDate(),
+        month: d.toLocaleString("default", { month: "short" }),
+        date: d,
+      };
+    });
+  }, [weekStart]);
+
+
+
+  const daySchedule = useMemo(() => schedule[DAY_KEYS[selectedDay]] || [], [schedule, selectedDay]);
+
+  const attMap = useMemo(() => {
+    const m = new Map<string, AttendanceRecord>();
+    for (const r of attendance) {
+      m.set(`${r.courseCode}::${r.courseType.toLowerCase().includes("lab") ? "lab" : "th"}`, r);
+    }
+    return m;
+  }, [attendance]);
+
+  const getAtt = (code: string, courseType: string) => {
+    const isLab = courseType.toLowerCase().includes("lab");
+    return attMap.get(`${code}::${isLab ? "lab" : "th"}`);
+  };
+
+  const isScheduleEmpty = Object.values(schedule).every((arr) => arr.length === 0);
+  const showOffline = isScheduleEmpty && (isOnline === false || isNetworkError(error, isOnline));
+
+  if (showOffline) {
+    return <OfflineDisplay onRetry={load} />;
+  }
+
+  if (authLoading || (loading && isScheduleEmpty)) {
+    return <TimetableSkeleton />;
+  }
+
+  if (error && isScheduleEmpty) {
+    return (
+      <div className="flex h-full items-center justify-center font-saira">
+        <ErrorDisplay message={error} onRetry={load} />
       </div>
-      {timetable.error && (
-        <div role="alert" className="rounded-2xl bg-card text-card-foreground p-4 shadow-xs text-center text-sm">
-          Showing saved timetable. {timetable.error}{" "}
-          <button type="button" onClick={timetable.retry} className="text-record-ink font-semibold underline cursor-pointer">
+    );
+  }
+
+  return (
+    <div className="w-full space-y-6 px-2 py-4 font-saira select-none overscroll-y-contain">
+      {/* Google Font Saira Injection */}
+      <style>{`
+        .font-saira {
+          font-family: 'Saira', sans-serif !important;
+        }
+      `}</style>
+
+      {/* Sync Error banner */}
+      {error && !isNetworkError(error, isOnline) && (
+        <div className="flex items-center justify-between p-3 bg-destructive/10 border border-destructive/20 text-destructive text-xs rounded-md gap-4 shrink-0">
+          <p className="truncate">Sync failed: {error}</p>
+          <button onClick={load} className="text-xs uppercase font-bold tracking-wider hover:underline shrink-0 border-none bg-transparent text-destructive">
             Retry
           </button>
         </div>
       )}
-      <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(13rem,19%)_minmax(0,1fr)] xl:gap-5">
-        <section className="rounded-3xl liquid-glass p-3 text-card-foreground lg:p-3" aria-label="Weekly overview">
-          <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2 px-2 py-2">
-            <h2 className="font-bold">Week of {format(monday, "d MMM")}</h2>
-            <button className="text-xs font-semibold text-(--record-ink) hover:underline" onClick={() => setPicked(undefined)}>Today</button>
+
+      {/* ── Header ──────────────────────────────────────────────────────────── */}
+      <header className="flex items-start justify-between gap-4">
+        <div className="flex items-center gap-2 min-w-0">
+          <Calendar className="w-6 h-6 text-primary shrink-0" />
+          <h1 className="text-2xl font-medium tracking-tight text-foreground leading-none truncate">
+            Timetable
+          </h1>
+        </div>
+      </header>
+
+      {/* ── Calendar Days Horizontally Scrollable / Slidable Row ────────────────── */}
+      <div className="pb-4 overflow-hidden">
+        <div className="flex items-center gap-3 overflow-x-auto no-scrollbar w-full py-1 snap-x snap-mandatory">
+          {weekDays.map((d, i) => {
+            const active = selectedDay === i;
+
+            return (
+              <button
+                key={d.full}
+                onClick={() => setSelectedDay(i)}
+                className={`relative flex flex-col items-center gap-1.5 py-3 px-1 rounded-md transition-all duration-200 cursor-pointer border-none min-w-[72px] shrink-0 snap-center ${
+                  active
+                    ? "bg-primary/10 border-b-2 border-primary text-primary"
+                    : "text-muted-foreground hover:text-foreground bg-transparent"
+                }`}
+              >
+                <span className={`text-xs font-semibold uppercase tracking-wider ${active ? "text-primary" : "opacity-55"}`}>
+                  {d.name}
+                </span>
+                
+                <span className={`text-lg font-semibold leading-none ${active ? "text-foreground font-bold" : "text-muted-foreground"}`}>
+                  {d.num}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <Separator className="bg-border/50" />
+
+      {/* ── Active Day Info ───────────────────────────────────────────────────── */}
+      <div className="flex items-center justify-between py-1">
+        <div>
+          <h2 className="text-xl font-semibold text-foreground tracking-tight leading-none">
+            {weekDays[selectedDay].full}
+          </h2>
+          <p className="text-xs text-muted-foreground mt-1.5 leading-none">
+            {weekDays[selectedDay].date.toLocaleDateString("en-US", {
+              month: "long",
+              day: "numeric",
+              year: "numeric",
+            })}
+          </p>
+        </div>
+        {!loading && (
+          <span className="text-xs font-semibold bg-muted/20 text-muted-foreground px-3 py-1 rounded-full shrink-0">
+            {daySchedule.length} {daySchedule.length === 1 ? "Class" : "Classes"}
+          </span>
+        )}
+      </div>
+
+      {/* ── Class List (Clean, Separator-divided layout like attendance page) ─── */}
+      <div className="pt-2">
+        {loading ? (
+          <div className="space-y-4">
+            {[...Array(5)].map((_, i) => (
+              <Skeleton key={i} className="h-16 rounded-md w-full" />
+            ))}
           </div>
-          <div className="week-days grid grid-cols-7 gap-1 lg:grid-cols-1">
-            {week.map((items, index) => {
-              const day = addDays(monday, index);
-              const label = `${format(day, "EEEE, d MMMM")} · ${items.length} ${items.length === 1 ? "class" : "classes"}`;
+        ) : daySchedule.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-20 gap-3 text-center">
+            <Calendar className="w-10 h-10 text-muted-foreground/20" />
+            <p className="text-sm font-semibold text-foreground leading-none">No classes scheduled</p>
+            <p className="text-xs text-muted-foreground">Enjoy your day off!</p>
+          </div>
+        ) : (
+          <div className="divide-y divide-border/20">
+            {daySchedule.map((item, idx) => {
+              const att = getAtt(item.courseCode, item.courseType);
+              
+              const attendancePct = att ? att.attendancePercentage : 0;
+              const hasAttendance = !!att;
+              
               return (
-                <button key={index} aria-label={label} title={label} aria-pressed={selected === index}
-                  aria-current={index === today ? "date" : undefined}
-                  className="group flex flex-col items-center gap-1 rounded-xl py-2 text-xs font-semibold hover:bg-muted aria-pressed:bg-(--record-fill) aria-pressed:text-primary-foreground lg:flex-row lg:justify-between lg:px-3 lg:text-sm"
-                  onClick={() => setPicked(index === today ? undefined : index)}>
-                  <span className="lg:hidden">{format(day, "EEE")}</span>
-                  <span className="hidden lg:inline">{format(day, "EEEE")}</span>
-                  <span className="grid size-7 place-items-center rounded-full tabular-nums group-aria-[current=date]:ring-1">{format(day, "d")}</span>
+                <button
+                  key={`${item.courseCode}-${item.slot}-${idx}`}
+                  onClick={() => setSelected(item)}
+                  className="w-full flex items-center gap-4 py-4 px-3 text-left border-none bg-transparent hover:bg-muted/5 active:bg-muted/15 rounded-md transition-all cursor-pointer"
+                >
+                  {/* Left: Circular progress */}
+                  {hasAttendance ? (
+                    <ListCircularProgress percentage={attendancePct} size={48} />
+                  ) : (
+                    <EmptyCircularProgress />
+                  )}
+
+                  {/* Middle: Spacious details column */}
+                  <div className="flex-1 min-w-0 flex flex-col gap-1.5">
+                    {/* First line: Course Code & Slot */}
+                    <div className="flex items-center gap-2 leading-none">
+                      <span className="text-sm font-semibold tracking-wide text-foreground uppercase">
+                        {item.courseCode}
+                      </span>
+                      <span className="text-xs font-semibold text-muted-foreground/60 font-mono leading-none">
+                        ({item.slot})
+                      </span>
+                    </div>
+
+                    {/* Second line: Course Title */}
+                    <p className="text-xs text-muted-foreground truncate leading-none">
+                      {item.courseTitle}
+                    </p>
+
+                    {/* Third line: Time Range with Clock Icon */}
+                    <div className="flex items-center gap-1.5 text-xs text-muted-foreground/80 font-mono leading-none">
+                      <Clock className="w-3.5 h-3.5 text-muted-foreground/50 shrink-0" />
+                      <span>{item.startTime} - {item.endTime}</span>
+                    </div>
+                  </div>
+
+                  {/* Right: Attendance fraction details & Chevron */}
+                  <div className="flex items-center gap-3 shrink-0">
+                    {hasAttendance && (
+                      <div className="text-right">
+                        <p className="text-sm font-semibold text-foreground leading-none tabular-nums">
+                          {item.courseType.toLowerCase().includes("lab") ? att.attendedClasses / 2 : att.attendedClasses}{" "}
+                          <span className="text-muted-foreground/45 text-xs font-normal">
+                            / {item.courseType.toLowerCase().includes("lab") ? att.totalClasses / 2 : att.totalClasses}
+                          </span>
+                        </p>
+                      </div>
+                    )}
+                    <ChevronRight className="w-5 h-5 text-muted-foreground/35 shrink-0" />
+                  </div>
                 </button>
               );
             })}
           </div>
-          <p className="mt-4 border-t pt-4 text-center text-xs leading-relaxed text-(--record-sub) lg:text-left">
-            <strong className="text-card-foreground">{totals.total} {totals.total === 1 ? "class" : "classes"} · {totals.duration}</strong> · {totals.theory} theory · {totals.labs} {totals.labs === 1 ? "lab" : "labs"}
-          </p>
-        </section>
-        <section className="min-w-0 overflow-hidden rounded-3xl liquid-glass text-card-foreground">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-5 sm:px-6">
-            <div>
-              <h2 className="text-xl font-bold">{selected === today ? "Today" : format(date, "EEEE")} · {format(date, "d MMM")}</h2>
-              <p className="mt-1 text-sm text-(--record-sub)">{daily.total} {daily.total === 1 ? "class" : "classes"} · {daily.theory} theory · {daily.labs} {daily.labs === 1 ? "lab" : "labs"}</p>
-            </div>
-            <span className="flex items-center gap-2 text-sm font-semibold"><Clock className="size-4" />{daily.duration}</span>
-          </div>
-          {selected !== today && focus && (
-            <button className="w-full bg-(--tone-2) px-4 py-3 text-left text-sm hover:underline sm:px-6" onClick={() => setPicked(undefined)}>
-              <b>{current ? "In progress" : "Up next"} today</b> · <span title={focus.courseTitle}>{focus.courseCode || focus.courseTitle}</span> · {focus.startTime} – {focus.endTime} · {focus.venue || "TBA"}
-            </button>
-          )}
-          {!entries.length ? (
-            <p className="p-8 text-center text-(--record-sub)">No classes scheduled for {format(date, "EEEE")}.</p>
-          ) : (
-            <ol>
-              {entries.map((entry, i) => {
-                const lab = isLab(entry);
-                const matches = attendance.data?.filter(a => a.courseCode === entry.courseCode);
-                const record = matches?.find(a => a.slot === entry.slot) ?? matches?.find(a => /lab/i.test(a.courseType) === lab);
-                const status = selected < today || (selected === today && minutes(entry.endTime) <= time)
-                  ? "Completed" : entry === current ? "In progress" : entry === next ? "Up next" : "Upcoming";
-                const isFirst = i === 0;
-                const isLast = i === entries.length - 1;
-                const lineColor =
-                  status === "Completed"
-                    ? "text-success"
-                    : status === "In progress" || status === "Up next"
-                      ? "text-record-ink"
-                      : "text-record-sub";
-
-                return (
-                  <li
-                    key={`${selected}-${i}-${entry.courseCode}`}
-                    className={`relative grid grid-cols-[1.25rem_minmax(0,1fr)_2.5rem] sm:grid-cols-[6rem_1.25rem_minmax(0,1fr)_2.5rem] items-start gap-x-3 sm:gap-x-4 px-4 sm:px-5 break-words ${
-                      status === "In progress" ? "bg-tone-2" : ""
-                    }`}
-                  >
-                    <div className="col-start-2 sm:col-start-1 flex sm:grid items-baseline gap-2 sm:gap-1 sm:text-right pt-4 sm:pt-6 text-xs sm:text-sm text-record-sub tabular-nums">
-                      <strong className="text-sm sm:text-base text-card-foreground">{entry.startTime}</strong>
-                      <span><span className="sm:hidden">– </span>{entry.endTime}</span>
-                    </div>
-                    <div className={`relative row-span-2 sm:row-span-1 col-start-1 sm:col-start-2 self-stretch grid justify-items-center ${lineColor}`} aria-hidden>
-                      {!(isFirst && isLast) && (
-                        <span
-                          className={`absolute w-0.5 bg-divider ${
-                            isFirst ? "top-8 bottom-0" : isLast ? "top-0 h-8" : "inset-y-0"
-                          }`}
-                        />
-                      )}
-                      <i className={`relative z-10 mt-5 sm:mt-6 grid place-items-center h-4 w-4 rounded-full border-2 ${
-                        status === "In progress"
-                          ? "bg-primary border-card ring-4 ring-primary/20"
-                          : "bg-card border-current"
-                      }`}>
-                        {status === "Completed" && <Check className="size-2.5" />}
-                      </i>
-                    </div>
-                    <div className={`col-start-2 sm:col-start-3 py-3 sm:py-6 grid grid-cols-1 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] items-center gap-3 sm:gap-5 ${
-                      i > 0 ? "sm:border-t border-divider" : ""
-                    }`}>
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
-                          <span className={lineColor}>{status}</span>
-                          <span className="text-record-sub">{[entry.slot, lab ? "Lab" : "Theory"].filter(Boolean).join(" · ")}</span>
-                        </div>
-                        <h3 className="my-1.5 text-base font-bold tracking-wide sm:text-lg" title={entry.courseTitle}>
-                          {entry.courseCode || entry.courseTitle}
-                          {entry.courseCode && <span className="sr-only"> · {entry.courseTitle}</span>}
-                        </h3>
-                        <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
-                          <span className="flex items-center gap-1.5 font-semibold"><MapPin className="size-4 shrink-0" />{entry.venue || "TBA"}</span>
-                          <span className="flex items-center gap-1.5 text-record-sub"><User className="size-4 shrink-0" />{entry.faculty || "TBA"}</span>
-                        </div>
-                      </div>
-                      {record ? <ClassAttendance record={record} /> : attendance.loading ? <DesktopSkeleton label="Loading attendance" rows={1} /> : null}
-                    </div>
-                    <div className="col-start-3 sm:col-start-4 row-start-1 mt-4 sm:mt-5 [&_button]:grid [&_button]:place-items-center [&_button]:p-2.5 [&_button]:rounded-full [&_button]:bg-muted [&_button]:text-record-ink [&_button:hover]:bg-tone-2">
-                      <SingleCourseExportModal entry={entry} dayDate={date} />
-                    </div>
-                  </li>
-                );
-              })}
-            </ol>
-          )}
-        </section>
+        )}
       </div>
+
+      {/* ── Detail Drawer ────────────────────────────────────────────────────── */}
+      {selected && (
+        <TimetableDrawer
+          open={!!selected}
+          onOpenChange={(o) => !o && setSelected(null)}
+          item={selected}
+          attendanceRecord={getAtt(selected.courseCode, selected.courseType)}
+          dayDate={weekDays[selectedDay].date}
+        />
+      )}
     </div>
   );
 }

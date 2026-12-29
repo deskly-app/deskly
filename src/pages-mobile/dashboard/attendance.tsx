@@ -16,7 +16,6 @@ import {
   School,
   Hash,
   LayoutGrid,
-  Trophy,
   TrendingUp,
   GraduationCap,
   ArrowRight,
@@ -374,7 +373,15 @@ export default function AttendancePage() {
 
   const { data: rawData, loading, error, retry: load } = useOfflineData<AttendanceRecord[]>({
     cacheKey: "deskly::cache::attendance",
-    fetcher: getCurrentAttendance,
+    fetcher: async () => {
+      const res = await getCurrentAttendance();
+      if (res.success && res.semesterId) {
+        try {
+          localStorage.setItem("deskly::cache::attendance_semester", res.semesterId);
+        } catch {}
+      }
+      return res;
+    },
     enabled: isLoggedIn && !authLoading,
   });
   const attendance = rawData || [];
@@ -449,7 +456,7 @@ export default function AttendancePage() {
       <header className="flex items-center gap-2 pb-1">
         <UserCheck className="w-6 h-6 text-primary shrink-0" />
         <h1 className="text-xl font-bold tracking-tight text-foreground leading-none">
-          My Attendance
+          Attendance
         </h1>
       </header>
 
@@ -538,35 +545,6 @@ export default function AttendancePage() {
           </div>
         )}
       </section>
-
-      {/* Motivation Section */}
-      <div className="pt-2 border-t border-border/10">
-        <div className="py-2 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0 flex-1">
-            <div className="w-9 h-9 rounded-xl bg-primary/10 flex items-center justify-center text-primary shrink-0">
-              <Trophy className="w-4.5 h-4.5" />
-            </div>
-            <div className="min-w-0 space-y-0.5">
-              <p className="text-sm font-bold text-foreground leading-none">Keep it up!</p>
-              <p className="text-xs text-muted-foreground/50 font-medium leading-tight">
-                Maintain 75%+ overall attendance.
-              </p>
-            </div>
-          </div>
-          <div className="w-14 h-7 shrink-0 flex items-center justify-center opacity-70">
-            <svg width="50" height="20" viewBox="0 0 50 20" fill="none">
-              <path
-                d="M1 17 C 12 17, 12 4, 25 8 C 38 12, 38 2, 49 2"
-                stroke="currentColor"
-                className="text-primary"
-                strokeWidth="2"
-                strokeLinecap="round"
-              />
-              <circle cx="48" cy="2" r="2" fill="currentColor" className="text-primary" />
-            </svg>
-          </div>
-        </div>
-      </div>
 
       {/* Detail Drawer */}
       {selected && (

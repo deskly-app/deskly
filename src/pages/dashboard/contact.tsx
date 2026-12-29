@@ -1,114 +1,118 @@
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { getContactInfo, ContactDetail } from "@/lib/features";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { isNetworkError } from "@/lib/utils";
 import { useOfflineData } from "@/hooks/use-offline-data";
-
 import { ErrorDisplay } from "@/components/error-display";
-import { RecordSearch, RecordsSkeleton } from "@/components/AcademicRecords";
-import { Copy, Check, Building2, Mail } from "lucide-react";
+import { useOnlineStatus } from "@/hooks/use-online-status";
+import { OfflineDisplay } from "@/components/offline-display";
+import { Copy, Check, Phone, Search, X } from "lucide-react";
+import contactImg from "@/assets/contact.webp";
 
-const ICON_TONES = ["bg-tone-1", "bg-tone-2", "bg-tone-3", "bg-tone-4"] as const;
+function GmailIcon({ className }: { className?: string }) {
+  return (
+    <svg role="img" viewBox="0 0 24 24" className={className} fill="currentColor">
+      <title>Gmail</title>
+      <path d="M24 5.457v13.909c0 .904-.732 1.636-1.636 1.636h-3.819V11.73L12 16.64l-6.545-4.91v9.273H1.636A1.636 1.636 0 0 1 0 19.366V5.457c0-1.29 1.454-2.032 2.509-1.2L12 11.23l9.491-6.973c1.055-.831 2.509-.09 2.509 1.2z" />
+    </svg>
+  );
+}
 
-function ContactCard({ contact, index }: { contact: ContactDetail; index: number }) {
-  const [status, setStatus] = useState("");
-  useEffect(() => {
-    if (!status) return;
-    const timer = setTimeout(() => setStatus(""), 2400);
-    return () => clearTimeout(timer);
-  }, [status]);
+function Sk({ className = "" }: { className?: string }) {
+  return <div className={`animate-pulse rounded-lg bg-muted/65 ${className}`} />;
+}
 
-  async function copy() {
+function ContactSkeleton() {
+  return (
+    <div className="w-full flex flex-col gap-5 px-2 py-4 font-saira">
+      <div className="space-y-1">
+        <Sk className="h-7 w-32" />
+      </div>
+      <Sk className="h-10 w-full rounded-md" />
+      <div className="space-y-3">
+        {[...Array(5)].map((_, i) => (
+          <Sk key={i} className="h-[76px] w-full rounded-xl" />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function ContactCard({ contact }: { contact: ContactDetail }) {
+  const [copied, setCopied] = useState(false);
+  const gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(contact.email)}`;
+
+  const handleCopy = async () => {
     try {
       await navigator.clipboard.writeText(contact.email);
-      setStatus("Copied");
-    } catch {
-      setStatus("Could not copy. Select the address to copy it manually.");
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch (err) {
+      console.error("Failed to copy:", err);
     }
-  }
+  };
 
-  async function compose() {
+  const handleOpenGmail = async () => {
     try {
-      await openUrl(
-        `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(contact.email)}`
-      );
-    } catch {
-      setStatus("Could not open Gmail. Copy the address instead.");
+      await openUrl(gmailUrl);
+    } catch (err) {
+      console.error("Failed to open Gmail link:", err);
     }
-  }
+  };
 
   return (
-    <article className="flex flex-col gap-3.5 min-w-0 break-words rounded-2xl liquid-glass text-card-foreground p-5 text-sm">
-      <div className="flex items-center gap-3 min-w-0">
-        <span
-          className={`p-2.5 rounded-xl shrink-0 text-foreground ${ICON_TONES[index % 4]}`}
-          aria-hidden="true"
-        >
-          <Building2 className="w-4 h-4" />
-        </span>
-        <h2 className="text-base font-bold leading-snug tracking-tight text-card-foreground">
-          {contact.department}
-        </h2>
+    <div className="p-4 bg-card/80 border border-border/40 rounded-xl shadow-sm backdrop-blur-md flex items-center justify-between gap-4">
+      {/* Info */}
+      <div className="flex-1 min-w-0 space-y-1">
+        <p className="text-sm font-bold text-foreground leading-snug truncate">{contact.department}</p>
+        {contact.description && (
+          <p className="text-xs text-muted-foreground/60 leading-none truncate">{contact.description}</p>
+        )}
+        <p className="text-xs text-muted-foreground/50 font-mono leading-none truncate pt-0.5">{contact.email}</p>
       </div>
-      {contact.description && (
-        <p className="text-xs sm:text-[13px] text-record-sub leading-relaxed">
-          {contact.description}
-        </p>
-      )}
-      <div className="flex items-center justify-between flex-wrap gap-2.5 mt-auto border-t border-divider pt-3.5 text-xs">
+
+      {/* Actions */}
+      <div className="flex items-center gap-2 shrink-0">
         <button
-          type="button"
-          disabled={!contact.email}
-          onClick={copy}
-          aria-label={`Copy ${contact.email}`}
+          onClick={handleCopy}
           title="Copy email address"
-          className="flex items-center gap-1.5 min-w-0 text-left font-semibold text-record-ink hover:underline select-text cursor-pointer disabled:opacity-50"
+          className={`p-2 rounded-md border transition-all cursor-pointer flex items-center justify-center bg-transparent
+            ${copied
+              ? "bg-primary/10 border-primary/20 text-primary"
+              : "bg-muted/10 border-border/20 text-muted-foreground hover:text-foreground hover:bg-muted/20"
+            }`}
         >
-          <span className="truncate">{contact.email || "Email unavailable"}</span>
-          {status === "Copied" ? (
-            <Check className="w-3.5 h-3.5 shrink-0" />
-          ) : (
-            <Copy className="w-3.5 h-3.5 shrink-0" />
-          )}
+          {copied ? <Check className="w-4 h-4 text-primary" /> : <Copy className="w-4 h-4" />}
         </button>
+
         <button
-          type="button"
-          disabled={!contact.email}
-          onClick={compose}
-          aria-label={`Compose email to ${contact.department} in Gmail`}
-          title="Compose in Gmail"
-          className="flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-record-fill text-primary-foreground hover:bg-primary-hover text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer disabled:opacity-50"
+          onClick={handleOpenGmail}
+          title="Compose Email"
+          className="p-2 rounded-md border border-border/20 bg-muted/10 text-muted-foreground hover:text-foreground hover:bg-muted/20 transition-all flex items-center justify-center cursor-pointer"
         >
-          <Mail className="w-3.5 h-3.5" /> Gmail
+          <GmailIcon className="w-4 h-4" />
         </button>
       </div>
-      {status && (
-        <span role="status" className="text-xs text-record-sub">
-          {status}
-        </span>
-      )}
-    </article>
+    </div>
   );
 }
 
 export default function ContactPage() {
   const { loading: authLoading } = useAuth();
-  const {
-    data: contacts,
-    loading,
-    error,
-    retry: fetchContacts,
-  } = useOfflineData<ContactDetail[]>({
-    cacheKey: "deskly::cache::contact_info",
+  const isOnline = useOnlineStatus();
+  const { data: rawData, loading, error, retry: fetchContacts } = useOfflineData<ContactDetail[]>({
+    cacheKey: "deskly::cache::contact",
     fetcher: getContactInfo,
   });
+  const contacts = rawData || null;
 
   const [query, setQuery] = useState("");
 
   const filtered = useMemo(() => {
     if (!contacts) return [];
     if (!query.trim()) return contacts;
-    const q = query.trim().toLowerCase();
+    const q = query.toLowerCase();
     return contacts.filter(
       (c) =>
         c.department.toLowerCase().includes(q) ||
@@ -117,75 +121,82 @@ export default function ContactPage() {
     );
   }, [contacts, query]);
 
-  if (error && !contacts) {
-    return (
-      <div className="flex h-full items-center justify-center">
+  const shell = (children: React.ReactNode) => <>{children}</>;
+  const showOffline = !rawData && !loading && (isOnline === false || isNetworkError(error, isOnline));
+
+  if (showOffline) return shell(<OfflineDisplay onRetry={fetchContacts} />);
+  if (authLoading || (loading && !rawData)) return shell(<ContactSkeleton />);
+  if (error && !rawData) {
+    return shell(
+      <div className="flex h-full items-center justify-center font-saira">
         <ErrorDisplay title="Contacts Unavailable" message={error} onRetry={fetchContacts} />
       </div>
     );
   }
 
-  if (authLoading || (loading && !contacts)) {
-    return <RecordsSkeleton page="contacts" metrics={0} />;
-  }
+  return shell(
+    <div className="w-full flex flex-col gap-5 px-2 py-4 font-saira select-none overscroll-y-contain relative">
+      <style>{`.font-saira { font-family: 'Saira', sans-serif !important; }`}</style>
 
-  return (
-    <div className="flex flex-col gap-4 min-w-0">
-      <div className="flex items-center justify-between flex-wrap gap-3">
-        <div className="min-w-0">
-          <h1 className="text-2xl sm:text-3xl font-bold leading-tight tracking-tight text-foreground">
-            Contacts
-          </h1>
-          <p role="status" className="text-xs sm:text-sm text-record-sub mt-1">
-            {query.trim()
-              ? `${filtered.length} ${filtered.length === 1 ? "result" : "results"} for “${query.trim()}”`
-              : `University email directory · ${filtered.length} ${filtered.length === 1 ? "department" : "departments"}`}
-          </p>
-        </div>
-        <div className="flex items-center gap-2.5 w-full sm:w-auto">
-          <RecordSearch
-            value={query}
-            onChange={setQuery}
-            placeholder="Search departments or emails"
-          />
-        </div>
+      {/* Illustration image absolute header */}
+      <div className="absolute -top-4 right-0 w-[200px] h-[160px] pointer-events-none select-none z-0">
+        <img
+          src={contactImg}
+          className="w-full h-full object-contain opacity-95 dark:opacity-75"
+          style={{
+            maskImage: "radial-gradient(ellipse at 30% 40%, black 30%, rgba(0,0,0,0.85) 50%, rgba(0,0,0,0.2) 80%, transparent 95%)",
+            WebkitMaskImage: "radial-gradient(ellipse at 30% 40%, black 30%, rgba(0,0,0,0.85) 50%, rgba(0,0,0,0.2) 80%, transparent 95%)"
+          }}
+          alt="Contact Illustration"
+        />
       </div>
 
-      {filtered.length ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-          {filtered.map((contact, index) => (
-            <ContactCard
-              key={`${contact.department}-${contact.email}`}
-              contact={contact}
-              index={index}
-            />
-          ))}
+      {/* Error banner */}
+      {error && !isNetworkError(error, isOnline) && (
+        <div className="flex items-center justify-between gap-4 px-4 py-3 bg-destructive/10 border border-destructive/20 text-destructive rounded-lg">
+          <p className="text-xs font-semibold truncate">Sync failed — {error}</p>
+          <button onClick={fetchContacts} className="text-xs font-bold uppercase tracking-wider shrink-0 border-0 bg-transparent text-destructive cursor-pointer">Retry</button>
+        </div>
+      )}
+
+      {/* Header */}
+      <header className="flex items-center gap-2">
+        <Phone className="w-6 h-6 text-primary shrink-0" />
+        <h1 className="text-2xl font-medium tracking-tight text-foreground leading-none">Contacts</h1>
+      </header>
+
+      {/* Search */}
+      <div className="relative">
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground/50 pointer-events-none" />
+        <input
+          type="text"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search department or email..."
+          className="w-full h-10 pl-9 pr-9 bg-muted/20 border-border/10 rounded-md text-sm text-foreground placeholder:text-muted-foreground/40 focus:outline-none focus:ring-1 focus:ring-primary/30 transition-colors"
+        />
+        {query && (
+          <button
+            onClick={() => setQuery("")}
+            className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground/50 hover:text-foreground cursor-pointer border-0 bg-transparent"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        )}
+      </div>
+
+      {/* Contact Cards */}
+      {filtered.length === 0 ? (
+        <div className="flex flex-col items-center justify-center py-16 gap-3 text-center bg-card/80 border border-border/40 rounded-xl shadow-sm backdrop-blur-md">
+          <Phone className="w-8 h-8 text-muted-foreground/20" />
+          <p className="text-sm font-semibold text-foreground leading-none">No contacts found</p>
+          <p className="text-xs text-muted-foreground">Try a different search term.</p>
         </div>
       ) : (
-        <div className="rounded-2xl bg-card text-card-foreground p-6 sm:p-8 shadow-xs text-center text-sm text-muted-foreground">
-          {query.trim() ? (
-            <>
-              No matching departments.{" "}
-              <button
-                type="button"
-                onClick={() => setQuery("")}
-                className="text-record-ink font-semibold underline cursor-pointer"
-              >
-                Clear search
-              </button>
-            </>
-          ) : (
-            <>
-              No department contacts available.{" "}
-              <button
-                type="button"
-                onClick={fetchContacts}
-                className="text-record-ink font-semibold underline cursor-pointer"
-              >
-                Retry
-              </button>
-            </>
-          )}
+        <div className="flex flex-col gap-3">
+          {filtered.map((contact) => (
+            <ContactCard key={contact.department} contact={contact} />
+          ))}
         </div>
       )}
     </div>

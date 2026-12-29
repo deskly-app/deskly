@@ -44,6 +44,11 @@ function readCache<T>(cacheKey: string): T | null {
 function writeCache<T>(cacheKey: string, value: T): void {
   try {
     localStorage.setItem(cacheKey, JSON.stringify(value));
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent("deskly::cache-updated", { detail: { key: cacheKey } })
+      );
+    }
   } catch {}
 }
 
